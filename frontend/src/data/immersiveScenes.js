@@ -1,6 +1,11 @@
 // The immersive journey (/experiencia): each stop is a real render; the connectors are the camera
-// flights between stops. Media lives in public/exp (img = posters, vid = scroll-scrubbed clips).
-// Unit type shown in the apartment + floor plan stops: type 02 until the owner picks the flagship.
+// flights between stops. Media lives in public/exp (img = stills, vid = scroll-scrubbed flights).
+//
+// Story: "a day in your life" in the condo, opening on the towers at dusk (the most cinematic render)
+// so the very first scroll triggers a real flight down to the street. The funnel says all leads with
+// an intent chose "morar": the copy speaks to a family, in the second person, short and sensory.
+// Buttons climb a commitment ladder: early stops offer looks (map, leisure), later stops ask for the
+// decision (visit, floor plan, price table). No price on the page.
 
 const img = (n) => `/exp/img/${n}.webp`;
 const imgM = (n) => `/exp/img/${n}-m.webp`;
@@ -8,11 +13,8 @@ const imgM = (n) => `/exp/img/${n}-m.webp`;
 // between stops are video. This keeps the phone download within the 15 MB budget.
 const media = (n) => ({ still: img(n), stillMobile: imgM(n) });
 
-// Copy follows the live landing (hero, FAQ, offer block) and the funnel: all leads with an intent
-// chose "morar", so the journey sells family life. Sequence: hook (location) -> proof (product,
-// mobility) -> desire (leisure, home) -> urgency (launch, limited units) -> action (price table).
-// Buttons climb a commitment ladder: early stops offer looks (tour video, map, leisure), later
-// stops ask for the decision (visit, floor plan, price table). No price on the page.
+export const IMMERSIVE_NOTE = "Imagens meramente ilustrativas";
+
 export const EXP_MESSAGES = {
   bar: "Oi! Quero receber as condições exclusivas do lançamento na divisa Santo André/SBC.", // = hero CTA
   apartamento: "Oi! Quero receber a planta e os valores do apartamento do lançamento na divisa Santo André/SBC.",
@@ -20,56 +22,58 @@ export const EXP_MESSAGES = {
 };
 
 export const IMMERSIVE_SCENES = [
-  { id: "exp-ceu", label: "A região", ...media("ceu"), scroll: 1.1, linger: 0.35,
+  { id: "exp-chegada", label: "Boas-vindas", ...media("alta"), scroll: 1.2, linger: 0.35,
     eyebrow: "Lançamento · Divisa Santo André / São Bernardo",
-    title: "Apartamentos na planta a 2 minutos do Shopping Metrópole.",
-    body: "Av. Pereira Barreto. Role a tela e entre no seu futuro apartamento.",
-    tags: ["Imagens meramente ilustrativas"] }, // the fixed bar already offers WhatsApp here
-  { id: "exp-fachada", label: "As torres", ...media("alta"), linger: 0.4,
-    eyebrow: "Lançamento · unidades limitadas",
-    title: "Duas torres. Vida de clube.",
-    body: "2 ou 3 dorms com suíte e varanda gourmet, de 60 a 75 m², com 1 ou 2 vagas.",
-    tags: ["2 ou 3 dorms", "Suíte", "Varanda gourmet"],
-    cta: { primary: { label: "Assistir ao tour em vídeo", kind: "scroll", target: "tour" } } },
+    title: "Bem-vindo ao seu novo endereço.",
+    body: "Apartamentos na planta a 2 minutos do Shopping Metrópole. Role a tela para entrar." },
   { id: "exp-rua", label: "Localização", ...media("rua"), linger: 0.4,
-    eyebrow: "Localização",
-    title: "Metrô Tamanduateí em 20 minutos.",
-    body: "Pertinho do trólebus e da futura estação do BRT-ABC, na divisa com Santo André.",
-    cta: { primary: { label: "Ver a localização no mapa", kind: "scroll", target: "localizacao" } } },
+    eyebrow: "Chegada",
+    title: "Chegar em casa vai ser assim.",
+    body: "Av. Pereira Barreto, na divisa com Santo André. Metrô Tamanduateí em 20 minutos.",
+    cta: { primary: { label: "Ver no mapa", kind: "scroll", target: "localizacao" } } },
   { id: "exp-piscina", label: "Lazer", ...media("piscina"), linger: 0.45,
-    eyebrow: "Lazer de resort",
-    title: "Mais de 40 espaços de lazer.",
-    body: "Piscina com deck e palmeiras, sem sair de casa.",
-    tags: ["Piscina", "Deck", "Bar da piscina"] },
+    eyebrow: "Sábado, 10h",
+    title: "Férias sem pegar estrada.",
+    body: "Piscina com deck e palmeiras. E mais de 40 espaços de lazer no seu condomínio." },
   { id: "exp-bar", label: "Bar da piscina", ...media("bar"), linger: 0.4,
-    eyebrow: "Bar da piscina",
-    title: "Fim de tarde de férias, todo dia.",
-    body: "O fim de semana da família começa aqui, sem sair do condomínio.",
+    eyebrow: "Sexta, 18h",
+    title: "O happy hour é descendo o elevador.",
+    body: "Bar da piscina para fechar a semana com quem você gosta.",
     cta: { primary: { label: "Ver os 40 espaços de lazer", kind: "scroll", target: "lazer" } } },
   { id: "exp-gourmet", label: "Gourmet", ...media("churras"), linger: 0.4,
-    eyebrow: "Espaço gourmet",
-    title: "Churrasco com a família toda.",
-    body: "Pergolado, churrasqueira e mesa longa para receber os amigos." },
+    eyebrow: "Domingo, 13h",
+    title: "O churrasco da família tem lugar marcado.",
+    body: "Pergolado, churrasqueira e mesa para todo mundo." },
   { id: "exp-fogo", label: "Praça do fogo", ...media("fogo"), linger: 0.4,
-    eyebrow: "Praça do fogo",
-    title: "As noites também são suas.",
-    body: "Venha ver de perto. Um corretor acompanha a sua visita ao decorado.",
+    eyebrow: "Domingo, 20h",
+    title: "E o dia termina ao redor do fogo.",
+    body: "Venha sentir de perto. Um corretor acompanha a sua visita ao decorado.",
     cta: { primary: { label: "Quero visitar o decorado", kind: "lead" } } },
   { id: "exp-apartamento", label: "Seu apartamento", ...media("apartamento"), scroll: 1.1, linger: 0.45,
-    eyebrow: "Seu apartamento",
-    title: "Espaço para a família toda.",
-    body: "Cozinha integrada à mesa de jantar e varanda gourmet. Decorado de referência, imagem meramente ilustrativa.",
+    eyebrow: "Agora, entre",
+    title: "Este pode ser o seu.",
+    body: "2 ou 3 dorms com suíte e varanda gourmet, de 60 a 75 m². Decorado de referência.",
     cta: { primary: { label: "Receber a planta no WhatsApp", kind: "whatsapp", message: "apartamento" } } },
-  { id: "exp-planta", label: "Garanta sua unidade", ...media("planta"), scroll: 1.2, linger: 0.3,
-    eyebrow: "Oferta por tempo limitado",
-    title: "Garanta sua unidade no lançamento.",
-    body: "2 ou 3 dorms, de 60 a 75 m². Um corretor envia as plantas, a tabela e as condições de lançamento.",
+  { id: "exp-planta", label: "Garanta a sua", ...media("planta"), scroll: 1.2, linger: 0.3,
+    eyebrow: "Lançamento · unidades limitadas",
+    title: "Garanta a sua nas condições de lançamento.",
+    body: "Um corretor envia as plantas, a tabela e as condições para a sua família.",
     cta: { primary: { label: "Quero receber a tabela", kind: "lead" },
            secondary: { label: "Falar com um corretor", kind: "whatsapp", message: "planta" } } },
 ];
 
-// Between stops, in order (length = scenes - 1). Stops 0→1, 7→8 and 6→7 are designed transitions
-// (zoom + dissolve between real images); the rest are AI flights anchored on both real images.
-const LEGS = ["ceu_alta", "alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo", "fogo_apartamento", "apartamento_planta"];
+// Between stops, in order (length = scenes - 1). fogo→apartamento and apartamento→planta are
+// designed transitions (zoom + dissolve between real images); the rest are AI flights anchored on
+// both real images. Each flight carries a short narration shown mid-flight.
+const LEGS = ["alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo", "fogo_apartamento", "apartamento_planta"];
 export const IMMERSIVE_CONNECTORS = LEGS.map((l) => `/exp/vid/${l}.mp4`);
 export const IMMERSIVE_CONNECTORS_MOBILE = LEGS.map((l) => `/exp/vid/${l}-m.mp4`);
+export const IMMERSIVE_CAPTIONS = [
+  "Descendo até a sua rua…",
+  "Subindo para o deck de lazer…",
+  "Atravessando o deck…",
+  "A caminho do espaço gourmet…",
+  "Seguindo para a praça do fogo…",
+  "Hora de subir para casa…",
+  "E agora, a sua planta.",
+];

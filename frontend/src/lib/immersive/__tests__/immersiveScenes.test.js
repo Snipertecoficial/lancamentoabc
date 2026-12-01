@@ -1,4 +1,4 @@
-import { IMMERSIVE_SCENES, IMMERSIVE_CONNECTORS, IMMERSIVE_CONNECTORS_MOBILE, EXP_MESSAGES } from "@/data/immersiveScenes";
+import { IMMERSIVE_SCENES, IMMERSIVE_CONNECTORS, IMMERSIVE_CONNECTORS_MOBILE, IMMERSIVE_CAPTIONS, IMMERSIVE_NOTE, EXP_MESSAGES } from "@/data/immersiveScenes";
 
 test("cada cena para numa imagem real nos dois formatos (sem vídeo nas paradas)", () => {
   IMMERSIVE_SCENES.forEach((s) => {
@@ -27,7 +27,9 @@ test("todo botão de cena tem um destino válido e as mensagens de WhatsApp exis
   });
 });
 
-test("a primeira cena avisa que as imagens são ilustrativas e o nome do projeto não aparece", () => {
-  expect(JSON.stringify(IMMERSIVE_SCENES[0])).toMatch(/meramente ilustrativas/i);
+test("aviso de imagens ilustrativas fica fixo e discreto; narração para cada voo; nome do projeto e preço não aparecem", () => {
+  expect(IMMERSIVE_NOTE).toMatch(/meramente ilustrativas/i);
+  expect(IMMERSIVE_CAPTIONS).toHaveLength(IMMERSIVE_CONNECTORS.length);
+  expect(JSON.stringify({ IMMERSIVE_SCENES, EXP_MESSAGES })).not.toMatch(/R\$|parcelas? (desde|a partir)/i);
   expect(JSON.stringify({ IMMERSIVE_SCENES, EXP_MESSAGES })).not.toMatch(/landscape/i);
 });

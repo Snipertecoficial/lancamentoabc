@@ -97,7 +97,7 @@ test("cada cena vira section_view no Radar com o tempo que a pessoa ficou nela",
   await act(async () => { cfg.onSection(0); });
   jest.setSystemTime(new Date("2026-12-01T12:00:04Z"));
   await act(async () => { cfg.onSection(1); });
-  expect(mockTrack).toHaveBeenCalledWith("section_view", { seconds: 4 }, { section: "exp-ceu" });
+  expect(mockTrack).toHaveBeenCalledWith("section_view", { seconds: 4 }, { section: "exp-chegada" });
 });
 
 test("sair da página desmonta o motor", async () => {

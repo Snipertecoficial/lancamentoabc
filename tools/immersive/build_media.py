@@ -36,7 +36,7 @@ STOPS = {
     "planta": ("DECORADO_02_OP01_FINAL R01.jpg", 0.5, 0.5, "contain"),
 }
 PORTRAIT_FX = {"rua": 0.4}
-DESIGNED = [("ceu", "alta"), ("fogo", "apartamento"), ("apartamento", "planta")]
+DESIGNED = [("fogo", "apartamento"), ("apartamento", "planta")]
 FLIGHTS = ["alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo"]
 
 

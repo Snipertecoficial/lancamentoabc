@@ -7,6 +7,8 @@
      sections: [{ id, label, still, stillMobile, clip, clipMobile, accent, scroll, linger,
                   eyebrow, title, body, tags, cta: { primary: { label }, secondary: { label } } }],
      connectors: [url|null], connectorsMobile: [url|null],   // length = sections - 1
+     captions: [text|null],    // narration shown mid-flight, one per connector
+     note,                     // small fixed footnote (e.g. 'Imagens meramente ilustrativas')
      diveScroll, connScroll, crossfade, hint,
      lite,                     // true = never load video: real stills cross-dissolve on scroll
      onSection(index),         // the scene in view changed
@@ -58,6 +60,8 @@ export function mountScrollWorld(container, config) {
   const hintText = el("span"); hintText.textContent = config.hint || "role para entrar"; hint.appendChild(hintText);
   hint.appendChild(el("i"));
   const track = el("div", "sw-track");
+  const note = el("div", "sw-note"); note.textContent = config.note || "";
+  if (config.note) stage.appendChild(note);
   const fixedLayers = [stage, copylayer, route, hint];
   [stage, copylayer, route, hint, track].forEach((n) => container.appendChild(n));
 
@@ -73,10 +77,12 @@ export function mountScrollWorld(container, config) {
 
   const copies = []; const dots = [];
   SECTIONS.forEach((s, i) => {
-    const c = el("article", "sw-copy"); c.style.setProperty("--sw-accent", s.accent || "");
+    const c = el("article", "sw-copy" + (i === 0 ? " sw-copy--hero" : "")); c.style.setProperty("--sw-accent", s.accent || "");
+    const words = String(s.title || "").split(/\s+/).filter(Boolean)
+      .map((w, k) => `<span class="sw-w" style="--i:${k}">${esc(w)}</span>`).join(" ");
     c.innerHTML =
       (s.eyebrow ? `<span class="sw-copy__eyebrow">${esc(s.eyebrow)}</span>` : "") +
-      (s.title ? `<h2 class="sw-copy__title">${esc(s.title)}</h2>` : "") +
+      (s.title ? `<h2 class="sw-copy__title" aria-label="${esc(s.title)}">${words}</h2>` : "") +
       (s.body ? `<p class="sw-copy__body">${esc(s.body)}</p>` : "") +
       (s.tags && s.tags.length ? `<ul class="sw-copy__tags">${s.tags.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : "") +
       (s.cta ? `<div class="sw-copy__cta">${ctaBtns(s.cta, i)}</div>` : "");
@@ -85,6 +91,12 @@ export function mountScrollWorld(container, config) {
     dot.setAttribute("aria-label", s.label || `Cena ${i + 1}`);
     dot.innerHTML = `<span class="sw-route__label">${esc(s.label || "")}</span><i></i>`;
     dot.addEventListener("click", () => jumpTo(i)); route.appendChild(dot); dots.push(dot);
+  });
+
+  const captions = SEGMENTS.map((seg) => {
+    if (seg.kind !== "conn" || !config.captions || !config.captions[seg.si]) return null;
+    const cap = el("p", "sw-caption"); cap.textContent = config.captions[seg.si];
+    copylayer.appendChild(cap); return cap;
   });
 
   const onCopyClick = (e) => {
@@ -198,9 +210,19 @@ export function mountScrollWorld(container, config) {
       else cop = before || after ? 0 : smooth(1 - Math.abs(pr - 0.5) / 0.5);
       const c = copies[i];
       c.style.opacity = cop;
+      if (cop > 0.35) c.classList.add("is-in"); else if (cop < 0.05) c.classList.remove("is-in");
       c.style.transform = reduce ? "" : `translateY(${((0.5 - pr) * 3).toFixed(2)}vh)`;
       c.style.pointerEvents = cop > 0.5 && past < 0.5 ? "auto" : "none";
       c.setAttribute("aria-hidden", cop > 0.5 ? "false" : "true");
+    }
+
+    for (let i = 0; i < NSEG; i++) {
+      const cap = captions[i];
+      if (!cap) continue;
+      const seg = SEGMENTS[i];
+      const pr = clamp((y - seg.start) / (seg.end - seg.start), 0, 1);
+      const inside = y >= seg.start && y <= seg.end;
+      cap.style.opacity = inside ? String(smooth(1 - Math.abs(pr - 0.5) / 0.38)) : "0";
     }
 
     const cur = SEGMENTS[ci];
@@ -297,6 +319,14 @@ function injectCSS() {
   .sw-copylayer{position:fixed;inset:0;z-index:20;pointer-events:none;}
   .sw-copylayer::before{content:"";position:absolute;inset:0;width:min(64vw,900px);background:linear-gradient(90deg,color-mix(in srgb,var(--sw-bg) 94%,transparent) 0%,color-mix(in srgb,var(--sw-bg) 86%,transparent) 42%,color-mix(in srgb,var(--sw-bg) 45%,transparent) 72%,transparent 100%);}
   .sw-copy{position:absolute;left:clamp(18px,5vw,72px);top:50%;transform:translateY(-50%);width:min(42vw,500px);opacity:0;will-change:opacity,transform;}
+  .sw-copy--hero .sw-copy__title{font-size:clamp(2.8rem,6.2vw,5.4rem);line-height:.98;}
+  .sw-copy--hero{width:min(50vw,680px);}
+  .sw-w{display:inline-block;opacity:0;transform:translateY(.55em);transition:opacity .55s ease,transform .75s cubic-bezier(.2,.7,.2,1);transition-delay:calc(var(--i) * 65ms);}
+  .sw-copy.is-in .sw-w{opacity:1;transform:none;}
+  .sw-copy__eyebrow,.sw-copy__body,.sw-copy__tags,.sw-copy__cta{transition:opacity .6s ease .25s,transform .7s ease .25s;}
+  .sw-copy:not(.is-in) .sw-copy__eyebrow,.sw-copy:not(.is-in) .sw-copy__body,.sw-copy:not(.is-in) .sw-copy__cta{opacity:0;transform:translateY(10px);}
+  .sw-caption{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);margin:0;max-width:min(86vw,620px);text-align:center;font-family:var(--sw-font-display);font-style:italic;font-size:clamp(1.25rem,2.4vw,2rem);color:var(--sw-ink);text-shadow:0 2px 18px rgba(0,0,0,.65),0 0 2px rgba(0,0,0,.4);opacity:0;pointer-events:none;}
+  .sw-note{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:calc(16px + env(safe-area-inset-top,0px));z-index:200;font-size:10px;letter-spacing:.04em;color:var(--sw-ink);opacity:.6;text-shadow:0 1px 6px rgba(0,0,0,.6);}
   .sw-copy__eyebrow{display:block;font-weight:600;font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--sw-accent);}
   .sw-copy__title{font-family:var(--sw-font-display);font-weight:600;color:var(--sw-ink);font-size:clamp(2.2rem,4.6vw,3.9rem);line-height:1.02;margin:12px 0 0;text-wrap:balance;text-shadow:0 2px 24px color-mix(in srgb,var(--sw-bg) 70%,transparent);}
   .sw-copy__body{margin:16px 0 0;font-size:clamp(1rem,1.25vw,1.15rem);line-height:1.55;color:var(--sw-ink-soft);max-width:40ch;text-shadow:0 1px 12px color-mix(in srgb,var(--sw-bg) 90%,transparent);}
@@ -324,12 +354,14 @@ function injectCSS() {
     .sw-copylayer::before{width:100%;height:62%;top:auto;bottom:0;background:linear-gradient(0deg,var(--sw-bg) 6%,color-mix(in srgb,var(--sw-bg) 72%,transparent) 48%,transparent 100%);}
     .sw-copy{left:max(18px,env(safe-area-inset-left,0px));right:max(40px,calc(env(safe-area-inset-right,0px) + 30px));top:auto;transform:none;width:auto;max-width:560px;bottom:calc(104px + env(safe-area-inset-bottom,0px));}
     .sw-copy__title{font-size:clamp(2rem,8vw,2.8rem);}
+    .sw-copy--hero{width:auto;} .sw-copy--hero .sw-copy__title{font-size:clamp(2.6rem,11vw,3.4rem);}
+    .sw-note{top:calc(28px + env(safe-area-inset-top,0px));right:14px;font-size:9px;}
     .sw-copy__body{max-width:none;font-size:clamp(.98rem,3.8vw,1.08rem);}
     .sw-route{gap:14px;right:4px;} .sw-route__label{display:none;}
     .sw-hint{display:none;}
   }
   @media (hover:none) and (pointer:coarse){ .sw-route__dot{width:26px;height:26px;} .sw-btn{padding:14px 22px;} }
-  @media (prefers-reduced-motion:reduce){ .sw-hint i::after{animation:none;} }
+  @media (prefers-reduced-motion:reduce){ .sw-hint i::after{animation:none;} .sw-w,.sw-copy__eyebrow,.sw-copy__body,.sw-copy__cta{transition:none;transform:none!important;} }
   `;
   // Unlayered on purpose: the site's Tailwind preflight is unlayered too, and a layered sheet would
   // lose to its element resets (h2, button). Every rule here is scoped by an .sw-* class.

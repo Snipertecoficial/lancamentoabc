@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { mountScrollWorld } from "@/lib/immersive/scrubEngine";
 import { shouldStartLite } from "@/lib/immersive/liteMode";
-import { IMMERSIVE_SCENES, IMMERSIVE_CONNECTORS, IMMERSIVE_CONNECTORS_MOBILE, EXP_MESSAGES } from "@/data/immersiveScenes";
+import { IMMERSIVE_SCENES, IMMERSIVE_CONNECTORS, IMMERSIVE_CONNECTORS_MOBILE, IMMERSIVE_CAPTIONS, IMMERSIVE_NOTE, EXP_MESSAGES } from "@/data/immersiveScenes";
 import { useLeadCapture } from "@/components/LeadCaptureProvider";
 import { openWhatsAppDirect, scrollToLeadForm } from "@/lib/whatsapp";
 import { track } from "@/lib/radar";
@@ -45,6 +45,8 @@ const ImmersiveJourney = () => {
       sections: IMMERSIVE_SCENES,
       connectors: IMMERSIVE_CONNECTORS,
       connectorsMobile: IMMERSIVE_CONNECTORS_MOBILE,
+      captions: IMMERSIVE_CAPTIONS,
+      note: IMMERSIVE_NOTE,
       diveScroll: 0.85, // screens of scroll per stop / per flight: the whole journey is ~16 screens
       connScroll: 1.0,
       crossfade: 0.06,
