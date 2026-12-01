@@ -127,13 +127,15 @@ export function mountScrollWorld(container, config) {
   }
 
   function loadClip(s) {
-    if (noVideo || s.loading || !s.clip) return;
+    if (noVideo || s.loading || s.failed || !s.clip) return;
     s.loading = true;
     const url = isMobile() && s.clipM ? s.clipM : s.clip;
     const t0 = performance.now();
     fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
       .then((blob) => {
         if (!alive) return;
+        // An SPA host answers a missing file with index.html (200): treat anything but video as missing.
+        if (blob.type && !blob.type.startsWith("video/")) throw new Error("not a video");
         const v = document.createElement("video");
         v.className = "sw-scene__video";
         v.muted = true; v.playsInline = true; v.preload = "auto";
@@ -153,7 +155,7 @@ export function mountScrollWorld(container, config) {
           if (userReady) primeVideo(v);
         });
         s.el.appendChild(v); s.video = v; s.hasClip = true;
-      }).catch(() => { s.loading = false; });
+      }).catch(() => { s.loading = false; s.failed = true; }); // a missing clip: the stills dissolve instead
   }
 
   function read() {
