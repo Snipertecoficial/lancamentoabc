@@ -23,12 +23,14 @@ const ExperienceCtaBar = () => {
           onClick={() => openWhatsAppDirect(EXP_MESSAGES.ceu, "exp-bar")}
           className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-3 py-3.5 font-sans text-[15px] font-semibold text-[#06240f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          <WhatsAppIcon size={18} aria-hidden="true" /> Receber condições no WhatsApp
+          <WhatsAppIcon size={18} />
+          <span className="whitespace-nowrap sm:hidden" aria-label="Receber condições no WhatsApp">WhatsApp</span>
+          <span className="hidden whitespace-nowrap sm:inline">Receber condições no WhatsApp</span>
         </button>
         <button
           type="button"
           onClick={() => { if (!open({ source: "exp-bar" })) scrollToLeadForm(); }}
-          className="flex-1 rounded-xl border border-white/35 px-3 py-3.5 font-sans text-[15px] font-semibold text-[#F0F5FA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="flex-1 whitespace-nowrap rounded-xl border border-white/35 px-3 py-3.5 font-sans text-[15px] font-semibold text-[#F0F5FA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           Quero ser contatado
         </button>
