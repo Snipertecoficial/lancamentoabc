@@ -47,6 +47,7 @@ const ImmersiveJourney = () => {
       connectorsMobile: IMMERSIVE_CONNECTORS_MOBILE,
       captions: IMMERSIVE_CAPTIONS,
       note: IMMERSIVE_NOTE,
+      logo: { src: "/logo-ofc.png", alt: "Espontone Imóveis" },
       diveScroll: 0.85, // screens of scroll per stop / per flight: the whole journey is ~16 screens
       connScroll: 1.0,
       crossfade: 0.06,

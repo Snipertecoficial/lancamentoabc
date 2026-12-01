@@ -4,6 +4,7 @@ ComfyUI flight frames.
   python tools/immersive/build_media.py anchors   # real-render stops -> anchors/*.png + exp/img/*.webp
   python tools/immersive/build_media.py designed  # zoom + dissolve legs between real images (no AI)
   python tools/immersive/build_media.py flights   # ComfyUI frames -> scroll-scrubbed mp4 (24 fps)
+  python tools/immersive/build_media.py lazer     # leisure gallery webp (800 + 1600 wide)
   python tools/immersive/build_media.py report    # sizes against the 15 MB (phone) / 40 MB (desktop) budget
 
 Stop images and the flights' first/last frames are the same crops, so seams line up.
@@ -149,6 +150,21 @@ def flights():
             print("flight", name)
 
 
+def lazer():
+    """Gallery images (<slug>-800 / -1600 webp) for every leisure render listed in data/leisureShowcase.js."""
+    import re
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "src", "data", "leisureShowcase.js"), encoding="utf-8").read()
+    slugs = re.findall(r'item\("[^"]+", "([a-z0-9-]+)"\)', src)
+    files = {re.sub(r"[^a-z0-9]+", "-", os.path.splitext(f)[0].lower()).strip("-"): f for f in os.listdir(RENDERS) if f.lower().endswith(".jpg")}
+    out = os.path.join(OUT, "lazer"); os.makedirs(out, exist_ok=True)
+    for slug in slugs:
+        im = Image.open(os.path.join(RENDERS, files[slug])).convert("RGB")
+        for w, q in ((800, 74), (1600, 78)):
+            c = im.copy(); c.thumbnail((w, w * 2), Image.LANCZOS)
+            c.save(os.path.join(out, f"{slug}-{w}.webp"), quality=q, method=6)
+        print("lazer", slug)
+
+
 def report():
     def total(suffix_m):
         files = [f for f in os.listdir(VID) if f.endswith(".mp4") and f.endswith("-m.mp4") == suffix_m]
@@ -161,4 +177,4 @@ def report():
 
 
 if __name__ == "__main__":
-    {"anchors": anchors, "designed": designed, "flights": flights, "report": report}[sys.argv[1]]()
+    {"anchors": anchors, "designed": designed, "flights": flights, "lazer": lazer, "report": report}[sys.argv[1]]()

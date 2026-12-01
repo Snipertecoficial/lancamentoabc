@@ -29,7 +29,7 @@ jest.mock("@/lib/immersive/scrubEngine", () => ({
 
 const stub = (id) => () => require("react").createElement("section", { id }, id);
 jest.mock("@/components/immersive/TourVideoSection", () => ({ __esModule: true, default: stub("tour") }));
-jest.mock("@/components/LeisureGallery", () => ({ __esModule: true, default: stub("lazer") }));
+jest.mock("@/components/immersive/LeisureShowcase", () => ({ __esModule: true, default: stub("lazer") }));
 jest.mock("@/components/LocationSection", () => ({ __esModule: true, default: stub("localizacao") }));
 jest.mock("@/components/FinalForm", () => ({ __esModule: true, default: stub("contato") }));
 jest.mock("@/components/FAQ", () => ({ __esModule: true, default: stub("faq") }));

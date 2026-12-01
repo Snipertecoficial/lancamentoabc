@@ -8,6 +8,7 @@
                   eyebrow, title, body, tags, cta: { primary: { label }, secondary: { label } } }],
      connectors: [url|null], connectorsMobile: [url|null],   // length = sections - 1
      captions: [text|null],    // narration shown mid-flight, one per connector
+     logo: { src, alt },       // brand mark top-left during the flight
      note,                     // small fixed footnote (e.g. 'Imagens meramente ilustrativas')
      diveScroll, connScroll, crossfade, hint,
      lite,                     // true = never load video: real stills cross-dissolve on scroll
@@ -62,6 +63,11 @@ export function mountScrollWorld(container, config) {
   const track = el("div", "sw-track");
   const note = el("div", "sw-note"); note.textContent = config.note || "";
   if (config.note) stage.appendChild(note);
+  if (config.logo) { // brand over the flight only: it hides with the stage once the page content arrives
+    const logo = el("div", "sw-logo");
+    const im = el("img"); im.src = config.logo.src; im.alt = config.logo.alt || ""; logo.appendChild(im);
+    stage.appendChild(logo);
+  }
   const fixedLayers = [stage, copylayer, route, hint];
   [stage, copylayer, route, hint, track].forEach((n) => container.appendChild(n));
 
@@ -326,6 +332,9 @@ function injectCSS() {
   .sw-copy__eyebrow,.sw-copy__body,.sw-copy__tags,.sw-copy__cta{transition:opacity .6s ease .25s,transform .7s ease .25s;}
   .sw-copy:not(.is-in) .sw-copy__eyebrow,.sw-copy:not(.is-in) .sw-copy__body,.sw-copy:not(.is-in) .sw-copy__cta{opacity:0;transform:translateY(10px);}
   .sw-caption{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);margin:0;max-width:min(86vw,620px);text-align:center;font-family:var(--sw-font-display);font-style:italic;font-size:clamp(1.25rem,2.4vw,2rem);color:var(--sw-ink);text-shadow:0 2px 18px rgba(0,0,0,.65),0 0 2px rgba(0,0,0,.4);opacity:0;pointer-events:none;}
+  .sw-logo{position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:max(14px,env(safe-area-inset-top,0px));z-index:200;height:48px;padding:5px 10px;border-radius:12px;background:#fff;box-shadow:0 4px 15px rgba(0,0,0,.3);display:flex;align-items:center;}
+  .sw-logo img{height:100%;width:auto;display:block;}
+  .sw-stage::before{content:"";position:absolute;inset:0 0 auto;height:120px;z-index:150;background:linear-gradient(180deg,rgba(6,18,36,.75),transparent);pointer-events:none;}
   .sw-note{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:calc(16px + env(safe-area-inset-top,0px));z-index:200;font-size:10px;letter-spacing:.04em;color:var(--sw-ink);opacity:.6;text-shadow:0 1px 6px rgba(0,0,0,.6);}
   .sw-copy__eyebrow{display:block;font-weight:600;font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--sw-accent);}
   .sw-copy__title{font-family:var(--sw-font-display);font-weight:600;color:var(--sw-ink);font-size:clamp(2.2rem,4.6vw,3.9rem);line-height:1.02;margin:12px 0 0;text-wrap:balance;text-shadow:0 2px 24px color-mix(in srgb,var(--sw-bg) 70%,transparent);}
@@ -356,6 +365,7 @@ function injectCSS() {
     .sw-copy__title{font-size:clamp(2rem,8vw,2.8rem);}
     .sw-copy--hero{width:auto;} .sw-copy--hero .sw-copy__title{font-size:clamp(2.6rem,11vw,3.4rem);}
     .sw-note{top:calc(28px + env(safe-area-inset-top,0px));right:14px;font-size:9px;}
+    .sw-logo{height:40px;padding:4px 8px;}
     .sw-copy__body{max-width:none;font-size:clamp(.98rem,3.8vw,1.08rem);}
     .sw-route{gap:14px;right:4px;} .sw-route__label{display:none;}
     .sw-hint{display:none;}
