@@ -121,7 +121,7 @@ export async function handleSubmitLead(req: Request, deps: SubmitLeadDeps): Prom
     });
     if (env === "production" && deps.forwardLead) {
       try {
-        deps.forwardLead({ id: leadId, name, phone_e164: phoneE164, email, intent });
+        deps.forwardLead({ id: leadId, name, phone_e164: phoneE164, email, intent, submitted_at: event.ts, session: batch.session });
       } catch {
         console.error("submit-lead: envio ao RD CRM falhou"); // the lead is saved; never block the visitor
       }

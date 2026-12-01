@@ -6,6 +6,8 @@ export type CrmLead = {
   phone_e164: string;
   email: string | null;
   intent: "morar" | "investir" | null;
+  submitted_at?: string; // when the visitor sent the form (RD only records when it receives the conversion)
+  session?: Record<string, string | null | undefined>; // the visit's utm_*, gclid/gbraid/wbraid, referrer, device
 };
 
 const RD_CRM_DEALS = "https://crm.rdstation.com/api/v1/deals";
@@ -78,17 +80,7 @@ export async function sendToRdMarketing(
     const res = await fetchFn(`${RD_CONVERSIONS}?api_key=${encodeURIComponent(publicToken)}`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        event_type: "CONVERSION",
-        event_family: "CDP",
-        payload: {
-          conversion_identifier: "espontone",
-          name: lead.name,
-          email: lead.email,
-          mobile_phone: lead.phone_e164,
-          ...(lead.intent ? { tags: [lead.intent] } : {}),
-        },
-      }),
+      body: JSON.stringify({ event_type: "CONVERSION", event_family: "CDP", payload: rdMarketingPayload(lead) }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) {
@@ -100,4 +92,41 @@ export async function sendToRdMarketing(
     console.error("rd-marketing: falha de rede");
     return false;
   }
+}
+
+const DEVICE_TAG: Record<string, string> = { mobile: "celular", tablet: "tablet", desktop: "computador" };
+
+/** "lead-29-11-2026-17h40" in Brasília time. */
+function dateTag(iso: string): string {
+  const f = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const v = (t: string) => f.find((x) => x.type === t)!.value;
+  return `lead-${v("day")}-${v("month")}-${v("year")}-${v("hour")}h${v("minute")}`;
+}
+
+/** The conversion sent to RD: contact, where the visit came from, intent, device and when the form was sent. */
+export function rdMarketingPayload(lead: CrmLead): Record<string, unknown> {
+  const s = lead.session ?? {};
+  const fromAds = !!(s.gclid || s.gbraid || s.wbraid);
+  let referrerHost = "";
+  try { referrerHost = s.referrer ? new URL(s.referrer).hostname.replace(/^www\./, "") : ""; } catch { /* bad referrer */ }
+  const source = s.utm_source || (fromAds ? "google" : referrerHost || "direto");
+  const medium = s.utm_medium || (fromAds ? "cpc" : "");
+  const tags = ["site-lancamento"];
+  if (fromAds) tags.push("google-ads");
+  if (lead.intent) tags.push(lead.intent);
+  if (s.device && DEVICE_TAG[s.device]) tags.push(DEVICE_TAG[s.device]);
+  if (lead.submitted_at) tags.push(dateTag(lead.submitted_at));
+  return {
+    conversion_identifier: "espontone",
+    name: lead.name,
+    email: lead.email,
+    mobile_phone: lead.phone_e164,
+    traffic_source: source,
+    ...(medium ? { traffic_medium: medium } : {}),
+    ...(s.utm_campaign ? { traffic_campaign: s.utm_campaign } : {}),
+    ...(s.utm_term || s.keyword ? { traffic_value: s.utm_term || s.keyword } : {}),
+    tags,
+  };
 }

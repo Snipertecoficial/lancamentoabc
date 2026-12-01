@@ -71,7 +71,11 @@ Deno.test("lead de producao tambem vai para o RD CRM depois de gravado; staging 
   const order: string[] = [];
   const { deps, calls } = fakeDeps({ forwardLead: (l) => { order.push(calls.order.join(",")); sent.push(l); } });
   assertEquals((await handleSubmitLead(post(body({ env: "production" })), deps)).status, 200);
-  assertEquals(sent, [{ id: "lead-id", name: "Maria Silva", phone_e164: "+5511900000301", email: "m@x.com", intent: "morar" }]);
+  assertEquals(sent.length, 1);
+  const { submitted_at, session, ...rest } = sent[0] as Record<string, unknown>;
+  assertEquals(rest, { id: "lead-id", name: "Maria Silva", phone_e164: "+5511900000301", email: "m@x.com", intent: "morar" });
+  assertEquals(typeof submitted_at, "string");
+  assertEquals(typeof session, "object");
   assertEquals(order, ["count,visitor,session,events,lead"]); // only after the lead is saved
 
   await handleSubmitLead(post(body()), deps); // staging

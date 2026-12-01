@@ -114,12 +114,31 @@ export function createDb(url: string, serviceRoleKey: string) {
     async listPendingCrmLeads() {
       const before = new Date(Date.now() - 120_000).toISOString();
       const { data, error } = await sb.from("leads")
-        .select("id, name, phone_e164, email")
+        .select("id, name, phone_e164, email, submitted_at, first_session_id")
         .eq("env", "production").is("rd_crm_sent_at", null).not("phone_e164", "is", null).not("email", "is", null)
         .lt("submitted_at", before).order("submitted_at").limit(50);
       check(error);
-      return (data as { id: string; name: string | null; phone_e164: string; email: string | null }[])
-        .map((l) => ({ ...l, name: l.name ?? "Lead do site", intent: null }));
+      type Row = { id: string; name: string | null; phone_e164: string; email: string; submitted_at: string; first_session_id: string | null };
+      return await Promise.all((data as Row[]).map(async (l) => {
+        let session: Record<string, string | null> = {};
+        let intent: "morar" | "investir" | null = null;
+        if (l.first_session_id) {
+          const s = await sb.from("sessions")
+            .select("referrer, utm_source, utm_medium, utm_campaign, utm_term, gclid, gbraid, wbraid, keyword, device")
+            .eq("id", l.first_session_id).maybeSingle();
+          check(s.error);
+          session = (s.data ?? {}) as Record<string, string | null>;
+          const e = await sb.from("events").select("props").eq("type", "lead_submitted")
+            .eq("session_id", l.first_session_id).order("occurred_at", { ascending: false }).limit(1);
+          check(e.error);
+          const i = (e.data?.[0]?.props as Record<string, unknown> | undefined)?.intent;
+          intent = i === "morar" || i === "investir" ? i : null;
+        }
+        return {
+          id: l.id, name: l.name ?? "Lead do site", phone_e164: l.phone_e164, email: l.email,
+          intent, submitted_at: l.submitted_at, session,
+        };
+      }));
     },
 
     async claimLeadForCrm(id: string): Promise<boolean> {

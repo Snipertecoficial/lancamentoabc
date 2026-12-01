@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { rdCrmDealBody, sendToRdCrm, deliverOnce, sendToRdMarketing } from "./rdcrm.ts";
+import { rdCrmDealBody, sendToRdCrm, deliverOnce, sendToRdMarketing, rdMarketingPayload } from "./rdcrm.ts";
 
 const lead = { name: "Maria Silva", phone_e164: "+5511900000301", email: "m@x.com", intent: "morar" as const };
 
@@ -60,7 +60,7 @@ Deno.test("sendToRdMarketing: converte no formulario espontone com o token publi
   assertEquals(JSON.parse(String(calls[0][1].body)), {
     event_type: "CONVERSION",
     event_family: "CDP",
-    payload: { conversion_identifier: "espontone", name: "Maria Silva", email: "m@x.com", mobile_phone: "+5511900000301", tags: ["morar"] },
+    payload: { conversion_identifier: "espontone", name: "Maria Silva", email: "m@x.com", mobile_phone: "+5511900000301", traffic_source: "direto", tags: ["site-lancamento", "morar"] },
   });
 });
 
@@ -68,4 +68,28 @@ Deno.test("sendToRdMarketing: sem e-mail nao envia (a RD exige e-mail)", async (
   let called = false;
   const ok = await sendToRdMarketing("PUB", { ...lead, email: null }, () => { called = true; return Promise.resolve(new Response()); });
   assertEquals([ok, called], [false, false]);
+});
+
+Deno.test("rdMarketingPayload: leva origem, intencao, aparelho e data/hora do cadastro", () => {
+  const p = rdMarketingPayload({
+    ...lead,
+    submitted_at: "2026-11-29T20:40:41Z",
+    session: { gclid: "x", device: "mobile", referrer: "https://www.google.com/" },
+  });
+  assertEquals(p, {
+    conversion_identifier: "espontone",
+    name: "Maria Silva",
+    email: "m@x.com",
+    mobile_phone: "+5511900000301",
+    traffic_source: "google",
+    traffic_medium: "cpc",
+    tags: ["site-lancamento", "google-ads", "morar", "celular", "lead-29-11-2026-17h40"],
+  });
+});
+
+Deno.test("rdMarketingPayload: com UTM usa a UTM; sem nada fica direto", () => {
+  const p = rdMarketingPayload({ ...lead, intent: null, session: { utm_source: "facebook", utm_medium: "social", utm_campaign: "lancamento", utm_term: "apartamento" } });
+  assertEquals([p.traffic_source, p.traffic_medium, p.traffic_campaign, p.traffic_value, p.tags], ["facebook", "social", "lancamento", "apartamento", ["site-lancamento"]]);
+  const d = rdMarketingPayload({ ...lead, intent: null, session: { referrer: "" } });
+  assertEquals([d.traffic_source, d.tags], ["direto", ["site-lancamento"]]);
 });
