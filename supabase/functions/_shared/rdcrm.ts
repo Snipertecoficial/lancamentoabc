@@ -44,3 +44,21 @@ export async function sendToRdCrm(
     return false;
   }
 }
+
+// leads.rd_crm_sent_at marks a lead as delivered; the claim is atomic so two senders never post the same lead.
+export type CrmStore = {
+  claimLeadForCrm(id: string): Promise<boolean>;
+  releaseLeadForCrm(id: string): Promise<void>;
+};
+
+export async function deliverOnce(
+  lead: CrmLead & { id: string },
+  store: CrmStore,
+  send: (lead: CrmLead) => Promise<boolean>,
+): Promise<"sent" | "skipped" | "failed"> {
+  if (!await store.claimLeadForCrm(lead.id)) return "skipped";
+  const { id: _id, ...crmLead } = lead;
+  if (await send(crmLead)) return "sent";
+  await store.releaseLeadForCrm(lead.id); // the sync job retries it later
+  return "failed";
+}

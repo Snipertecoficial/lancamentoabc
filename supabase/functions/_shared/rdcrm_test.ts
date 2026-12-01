@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { rdCrmDealBody, sendToRdCrm } from "./rdcrm.ts";
+import { rdCrmDealBody, sendToRdCrm, deliverOnce } from "./rdcrm.ts";
 
 const lead = { name: "Maria Silva", phone_e164: "+5511900000301", email: "m@x.com", intent: "morar" as const };
 
@@ -37,4 +37,17 @@ Deno.test("recusa ou queda do RD vira false, sem lancar erro e sem dado pessoal 
     console.error = orig;
   }
   assertEquals(logs, ["rd-crm: HTTP 401", "rd-crm: falha de rede"]);
+});
+
+Deno.test("deliverOnce: envia so se conseguir reservar o lead; devolve a reserva se a RD falhar", async () => {
+  const log: string[] = [];
+  const store = (claimed: boolean) => ({
+    claimLeadForCrm: (id: string) => { log.push(`claim ${id}`); return Promise.resolve(claimed); },
+    releaseLeadForCrm: (id: string) => { log.push(`release ${id}`); return Promise.resolve(); },
+  });
+  const lead = { id: "L1", name: "Ana", phone_e164: "+5511900000001", email: null, intent: null };
+  assertEquals(await deliverOnce(lead, store(true), () => Promise.resolve(true)), "sent");
+  assertEquals(await deliverOnce(lead, store(false), () => Promise.resolve(true)), "skipped");
+  assertEquals(await deliverOnce(lead, store(true), () => Promise.resolve(false)), "failed");
+  assertEquals(log, ["claim L1", "claim L1", "claim L1", "release L1"]);
 });

@@ -23,7 +23,7 @@ export type SubmitLeadDeps = {
   }): Promise<string>;
   countRecentLeadSubmissions(ipHash: string): Promise<number>;
   // Copy of each production lead for RD Station CRM; runs in the background (set only with a CRM token).
-  forwardLead?(lead: CrmLead): void;
+  forwardLead?(lead: CrmLead & { id: string }): void;
   allowedOrigins: string[];
   ipSalt: string;
 };
@@ -109,7 +109,7 @@ export async function handleSubmitLead(req: Request, deps: SubmitLeadDeps): Prom
     if (visitorId) await deps.upsertVisitor(batch);
     await deps.upsertSession(batch, ipHash, isBot(ua), ua);
     await deps.insertEvents(batch, [event]);
-    await deps.recordLead({
+    const leadId = await deps.recordLead({
       env,
       phone_e164: phoneE164,
       phone_raw: phoneRaw,
@@ -121,7 +121,7 @@ export async function handleSubmitLead(req: Request, deps: SubmitLeadDeps): Prom
     });
     if (env === "production" && deps.forwardLead) {
       try {
-        deps.forwardLead({ name, phone_e164: phoneE164, email, intent });
+        deps.forwardLead({ id: leadId, name, phone_e164: phoneE164, email, intent });
       } catch {
         console.error("submit-lead: envio ao RD CRM falhou"); // the lead is saved; never block the visitor
       }

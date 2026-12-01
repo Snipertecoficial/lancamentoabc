@@ -110,6 +110,29 @@ export function createDb(url: string, serviceRoleKey: string) {
       return count ?? 0;
     },
 
+    /** Production leads not yet delivered to RD Station CRM (older than 2 min, so the live send goes first). */
+    async listPendingCrmLeads() {
+      const before = new Date(Date.now() - 120_000).toISOString();
+      const { data, error } = await sb.from("leads")
+        .select("id, name, phone_e164, email")
+        .eq("env", "production").is("rd_crm_sent_at", null).not("phone_e164", "is", null)
+        .lt("submitted_at", before).order("submitted_at").limit(50);
+      check(error);
+      return (data as { id: string; name: string | null; phone_e164: string; email: string | null }[])
+        .map((l) => ({ ...l, name: l.name ?? "Lead do site", intent: null }));
+    },
+
+    async claimLeadForCrm(id: string): Promise<boolean> {
+      const { data, error } = await sb.from("leads").update({ rd_crm_sent_at: new Date().toISOString() })
+        .eq("id", id).is("rd_crm_sent_at", null).select("id");
+      check(error);
+      return (data ?? []).length === 1;
+    },
+
+    async releaseLeadForCrm(id: string): Promise<void> {
+      check((await sb.from("leads").update({ rd_crm_sent_at: null }).eq("id", id)).error);
+    },
+
     async markWhatsapp(token: string): Promise<void> {
       check((await sb.rpc("mark_lead_whatsapp", { p_token: token })).error);
     },

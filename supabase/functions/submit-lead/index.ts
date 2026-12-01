@@ -1,6 +1,6 @@
 import { createDb } from "../_shared/db.ts";
 import { allowedOrigins, ipSalt } from "../_shared/config.ts";
-import { sendToRdCrm, type CrmLead } from "../_shared/rdcrm.ts";
+import { type CrmLead, deliverOnce, sendToRdCrm } from "../_shared/rdcrm.ts";
 import { handleSubmitLead } from "./handler.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -10,8 +10,8 @@ const db = createDb(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVIC
 const rdToken = env("RD_CRM_TOKEN");
 // With the secret RD_CRM_TOKEN set, each production lead is also copied to RD Station CRM after the reply.
 const forwardLead = rdToken
-  ? (lead: CrmLead) => {
-    const job = sendToRdCrm(rdToken, lead);
+  ? (lead: CrmLead & { id: string }) => {
+    const job = deliverOnce(lead, db, (l) => sendToRdCrm(rdToken, l)).catch(() => console.error("rd-crm: falha ao marcar o lead"));
     if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(job);
   }
   : undefined;
