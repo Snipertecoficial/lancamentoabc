@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { rdCrmDealBody, sendToRdCrm, deliverOnce } from "./rdcrm.ts";
+import { rdCrmDealBody, sendToRdCrm, deliverOnce, sendToRdMarketing } from "./rdcrm.ts";
 
 const lead = { name: "Maria Silva", phone_e164: "+5511900000301", email: "m@x.com", intent: "morar" as const };
 
@@ -50,4 +50,22 @@ Deno.test("deliverOnce: envia so se conseguir reservar o lead; devolve a reserva
   assertEquals(await deliverOnce(lead, store(false), () => Promise.resolve(true)), "skipped");
   assertEquals(await deliverOnce(lead, store(true), () => Promise.resolve(false)), "failed");
   assertEquals(log, ["claim L1", "claim L1", "claim L1", "release L1"]);
+});
+
+Deno.test("sendToRdMarketing: converte no formulario espontone com o token publico", async () => {
+  const calls: [string, RequestInit][] = [];
+  const ok = await sendToRdMarketing("PUB", lead, (u, i) => { calls.push([String(u), i!]); return Promise.resolve(new Response("{}", { status: 200 })); });
+  assertEquals(ok, true);
+  assertEquals(calls[0][0], "https://api.rd.services/platform/conversions?api_key=PUB");
+  assertEquals(JSON.parse(String(calls[0][1].body)), {
+    event_type: "CONVERSION",
+    event_family: "CDP",
+    payload: { conversion_identifier: "espontone", name: "Maria Silva", email: "m@x.com", mobile_phone: "+5511900000301", tags: ["morar"] },
+  });
+});
+
+Deno.test("sendToRdMarketing: sem e-mail nao envia (a RD exige e-mail)", async () => {
+  let called = false;
+  const ok = await sendToRdMarketing("PUB", { ...lead, email: null }, () => { called = true; return Promise.resolve(new Response()); });
+  assertEquals([ok, called], [false, false]);
 });

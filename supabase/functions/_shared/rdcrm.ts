@@ -62,3 +62,42 @@ export async function deliverOnce(
   await store.releaseLeadForCrm(lead.id); // the sync job retries it later
   return "failed";
 }
+
+// RD Station Marketing: the same conversion the site's old RD form ("espontone") made. The public token is
+// the one RD prints inside that form's embed code, so it is not a secret. RD requires an e-mail.
+export const RD_PUBLIC_TOKEN = "70ff915e8266c1c9bba4c33106127a2d";
+const RD_CONVERSIONS = "https://api.rd.services/platform/conversions";
+
+export async function sendToRdMarketing(
+  publicToken: string,
+  lead: CrmLead,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  if (!lead.email) return false;
+  try {
+    const res = await fetchFn(`${RD_CONVERSIONS}?api_key=${encodeURIComponent(publicToken)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        event_type: "CONVERSION",
+        event_family: "CDP",
+        payload: {
+          conversion_identifier: "espontone",
+          name: lead.name,
+          email: lead.email,
+          mobile_phone: lead.phone_e164,
+          ...(lead.intent ? { tags: [lead.intent] } : {}),
+        },
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      console.error(`rd-marketing: HTTP ${res.status}`);
+      return false;
+    }
+    return true;
+  } catch {
+    console.error("rd-marketing: falha de rede");
+    return false;
+  }
+}

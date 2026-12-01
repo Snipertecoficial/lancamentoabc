@@ -115,7 +115,7 @@ export function createDb(url: string, serviceRoleKey: string) {
       const before = new Date(Date.now() - 120_000).toISOString();
       const { data, error } = await sb.from("leads")
         .select("id, name, phone_e164, email")
-        .eq("env", "production").is("rd_crm_sent_at", null).not("phone_e164", "is", null)
+        .eq("env", "production").is("rd_crm_sent_at", null).not("phone_e164", "is", null).not("email", "is", null)
         .lt("submitted_at", before).order("submitted_at").limit(50);
       check(error);
       return (data as { id: string; name: string | null; phone_e164: string; email: string | null }[])
