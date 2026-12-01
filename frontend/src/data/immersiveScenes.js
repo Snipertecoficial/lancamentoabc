@@ -11,6 +11,8 @@ const media = (n) => ({ still: img(n), stillMobile: imgM(n) });
 // Copy follows the live landing (hero, FAQ, offer block) and the funnel: all leads with an intent
 // chose "morar", so the journey sells family life. Sequence: hook (location) -> proof (product,
 // mobility) -> desire (leisure, home) -> urgency (launch, limited units) -> action (price table).
+// Buttons climb a commitment ladder: early stops offer looks (tour video, map, leisure), later
+// stops ask for the decision (visit, floor plan, price table). No price on the page.
 export const EXP_MESSAGES = {
   bar: "Oi! Quero receber as condições exclusivas do lançamento na divisa Santo André/SBC.", // = hero CTA
   apartamento: "Oi! Quero receber a planta e os valores do apartamento do lançamento na divisa Santo André/SBC.",
@@ -27,12 +29,13 @@ export const IMMERSIVE_SCENES = [
     eyebrow: "Lançamento · unidades limitadas",
     title: "Duas torres. Vida de clube.",
     body: "2 ou 3 dorms com suíte e varanda gourmet, de 60 a 75 m², com 1 ou 2 vagas.",
-    tags: ["2 ou 3 dorms", "Suíte", "Varanda gourmet"] },
+    tags: ["2 ou 3 dorms", "Suíte", "Varanda gourmet"],
+    cta: { primary: { label: "Assistir ao tour em vídeo", kind: "scroll", target: "tour" } } },
   { id: "exp-rua", label: "Localização", ...media("rua"), linger: 0.4,
     eyebrow: "Localização",
     title: "Metrô Tamanduateí em 20 minutos.",
     body: "Pertinho do trólebus e da futura estação do BRT-ABC, na divisa com Santo André.",
-    cta: { primary: { label: "Agendar visita ao decorado", kind: "lead" } } },
+    cta: { primary: { label: "Ver a localização no mapa", kind: "scroll", target: "localizacao" } } },
   { id: "exp-piscina", label: "Lazer", ...media("piscina"), linger: 0.45,
     eyebrow: "Lazer de resort",
     title: "Mais de 40 espaços de lazer.",

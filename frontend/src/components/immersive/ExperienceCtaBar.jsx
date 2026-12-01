@@ -32,7 +32,7 @@ const ExperienceCtaBar = () => {
           onClick={() => { if (!open({ source: "exp-bar" })) scrollToLeadForm(); }}
           className="flex-1 whitespace-nowrap rounded-xl border border-white/35 px-3 py-3.5 font-sans text-[15px] font-semibold text-[#F0F5FA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          Quero ser contatado
+          Receber tabela
         </button>
       </div>
     </nav>

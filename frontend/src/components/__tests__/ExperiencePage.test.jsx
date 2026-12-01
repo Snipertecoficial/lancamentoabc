@@ -28,6 +28,7 @@ jest.mock("@/lib/immersive/scrubEngine", () => ({
 }));
 
 const stub = (id) => () => require("react").createElement("section", { id }, id);
+jest.mock("@/components/immersive/TourVideoSection", () => ({ __esModule: true, default: stub("tour") }));
 jest.mock("@/components/LeisureGallery", () => ({ __esModule: true, default: stub("lazer") }));
 jest.mock("@/components/LocationSection", () => ({ __esModule: true, default: stub("localizacao") }));
 jest.mock("@/components/FinalForm", () => ({ __esModule: true, default: stub("contato") }));
@@ -56,19 +57,19 @@ afterEach(async () => {
 
 const button = (text) => [...container.querySelectorAll("button")].find((b) => b.textContent.includes(text));
 
-test("a página traz a viagem, a barra de contato e as seções de lazer, localização, formulário e FAQ", async () => {
+test("a página traz a viagem, a barra de contato e as seções de tour em vídeo, lazer, localização, formulário e FAQ", async () => {
   await mount();
   expect(mockMounts).toHaveLength(1);
-  ["lazer", "localizacao", "contato", "faq"].forEach((id) => expect(container.querySelector(`#${id}`)).not.toBeNull());
+  ["tour", "lazer", "localizacao", "contato", "faq"].forEach((id) => expect(container.querySelector(`#${id}`)).not.toBeNull());
   expect(button("Receber condições no WhatsApp")).toBeTruthy();
-  expect(button("Quero ser contatado")).toBeTruthy();
+  expect(button("Receber tabela")).toBeTruthy();
 });
 
 test("barra: WhatsApp abre a conversa com a mensagem da experiência; contato abre o formulário", async () => {
   await mount();
   await act(async () => { button("Receber condições no WhatsApp").click(); });
   expect(mockWa).toHaveBeenCalledWith(EXP_MESSAGES.bar, "exp-bar");
-  await act(async () => { button("Quero ser contatado").click(); });
+  await act(async () => { button("Receber tabela").click(); });
   expect(mockOpen).toHaveBeenCalledWith({ source: "exp-bar" });
 });
 
@@ -78,8 +79,8 @@ test("botões das cenas: WhatsApp com a mensagem da cena, formulário com a orig
   const idx = (id) => cfg.sections.findIndex((s) => s.id === id);
   await act(async () => { cfg.onCta(idx("exp-apartamento"), "primary"); });
   expect(mockWa).toHaveBeenCalledWith(EXP_MESSAGES.apartamento, "exp-apartamento");
-  await act(async () => { cfg.onCta(idx("exp-rua"), "primary"); });
-  expect(mockOpen).toHaveBeenCalledWith({ source: "exp-rua" });
+  await act(async () => { cfg.onCta(idx("exp-fogo"), "primary"); });
+  expect(mockOpen).toHaveBeenCalledWith({ source: "exp-fogo" });
   const lazer = container.querySelector("#lazer");
   lazer.scrollIntoView = jest.fn();
   await act(async () => { cfg.onCta(idx("exp-bar"), "primary"); });

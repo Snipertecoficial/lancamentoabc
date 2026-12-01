@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { LeadCaptureProvider } from "@/components/LeadCaptureProvider";
 import ImmersiveJourney from "@/components/immersive/ImmersiveJourney";
 import ExperienceCtaBar from "@/components/immersive/ExperienceCtaBar";
+import TourVideoSection from "@/components/immersive/TourVideoSection";
 import LeisureGallery from "@/components/LeisureGallery";
 import LocationSection from "@/components/LocationSection";
 import FinalForm from "@/components/FinalForm";
@@ -24,6 +25,7 @@ const ExperiencePage = () => {
         <main>
           <ImmersiveJourney />
           <div className="relative z-[70] bg-[#0A1930] pb-24 shadow-[0_-30px_60px_rgba(10,25,48,0.9)]">
+            <TourVideoSection />
             <LeisureGallery />
             <LocationSection />
             <FinalForm />
