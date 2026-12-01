@@ -322,7 +322,7 @@ function injectCSS() {
   .sw-root.sw-past .sw-stage,.sw-root.sw-past .sw-copylayer,.sw-root.sw-past .sw-route,.sw-root.sw-past .sw-hint{visibility:hidden;}
   @media (max-width:860px){
     .sw-copylayer::before{width:100%;height:62%;top:auto;bottom:0;background:linear-gradient(0deg,var(--sw-bg) 6%,color-mix(in srgb,var(--sw-bg) 72%,transparent) 48%,transparent 100%);}
-    .sw-copy{left:max(18px,env(safe-area-inset-left,0px));right:max(18px,env(safe-area-inset-right,0px));top:auto;transform:none;width:auto;max-width:560px;bottom:calc(104px + env(safe-area-inset-bottom,0px));}
+    .sw-copy{left:max(18px,env(safe-area-inset-left,0px));right:max(40px,calc(env(safe-area-inset-right,0px) + 30px));top:auto;transform:none;width:auto;max-width:560px;bottom:calc(104px + env(safe-area-inset-bottom,0px));}
     .sw-copy__title{font-size:clamp(2rem,8vw,2.8rem);}
     .sw-copy__body{max-width:none;font-size:clamp(.98rem,3.8vw,1.08rem);}
     .sw-route{gap:14px;right:4px;} .sw-route__label{display:none;}

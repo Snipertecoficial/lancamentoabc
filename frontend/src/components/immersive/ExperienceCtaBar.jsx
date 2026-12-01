@@ -20,7 +20,7 @@ const ExperienceCtaBar = () => {
       <div className="mx-auto flex max-w-3xl gap-2 pt-2.5">
         <button
           type="button"
-          onClick={() => openWhatsAppDirect(EXP_MESSAGES.ceu, "exp-bar")}
+          onClick={() => openWhatsAppDirect(EXP_MESSAGES.bar, "exp-bar")}
           className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-3 py-3.5 font-sans text-[15px] font-semibold text-[#06240f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           <WhatsAppIcon size={18} />

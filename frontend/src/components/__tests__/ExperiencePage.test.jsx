@@ -67,7 +67,7 @@ test("a página traz a viagem, a barra de contato e as seções de lazer, locali
 test("barra: WhatsApp abre a conversa com a mensagem da experiência; contato abre o formulário", async () => {
   await mount();
   await act(async () => { button("Receber condições no WhatsApp").click(); });
-  expect(mockWa).toHaveBeenCalledWith(EXP_MESSAGES.ceu, "exp-bar");
+  expect(mockWa).toHaveBeenCalledWith(EXP_MESSAGES.bar, "exp-bar");
   await act(async () => { button("Quero ser contatado").click(); });
   expect(mockOpen).toHaveBeenCalledWith({ source: "exp-bar" });
 });
