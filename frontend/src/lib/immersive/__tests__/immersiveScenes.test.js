@@ -11,6 +11,14 @@ test("cada cena para numa imagem real nos dois formatos (sem vídeo nas paradas)
   expect(new Set(IMMERSIVE_SCENES.map((s) => s.id)).size).toBe(IMMERSIVE_SCENES.length);
 });
 
+test("paradas vivas: todas menos a planta têm mini vídeo em loop nos dois formatos", () => {
+  IMMERSIVE_SCENES.filter((s) => s.id !== "exp-planta").forEach((s) => {
+    expect(s.loop).toMatch(/^\/exp\/vid\/loop_[a-z]+\.mp4$/);
+    expect(s.loopMobile).toMatch(/^\/exp\/vid\/loop_[a-z]+-m\.mp4$/);
+  });
+  expect(IMMERSIVE_SCENES.find((s) => s.id === "exp-planta").loop).toBeUndefined();
+});
+
 test("um trecho de voo entre cada par de cenas, nos dois formatos", () => {
   expect(IMMERSIVE_CONNECTORS).toHaveLength(IMMERSIVE_SCENES.length - 1);
   expect(IMMERSIVE_CONNECTORS_MOBILE).toHaveLength(IMMERSIVE_SCENES.length - 1);

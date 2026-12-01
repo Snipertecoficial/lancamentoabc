@@ -12,6 +12,9 @@ const imgM = (n) => `/exp/img/${n}-m.webp`;
 // Stops are the real stills themselves (the engine breathes them on scroll); only the flights
 // between stops are video. This keeps the phone download within the 15 MB budget.
 const media = (n) => ({ still: img(n), stillMobile: imgM(n) });
+// A living stop also has a short ambient loop (water, leaves, fire, light) that plays while the
+// visitor rests there; it starts and ends on the same real still (ping-pong), so it never pops.
+const living = (n) => ({ ...media(n), loop: `/exp/vid/loop_${n}.mp4`, loopMobile: `/exp/vid/loop_${n}-m.mp4` });
 
 export const IMMERSIVE_NOTE = "Imagens meramente ilustrativas";
 
@@ -22,34 +25,34 @@ export const EXP_MESSAGES = {
 };
 
 export const IMMERSIVE_SCENES = [
-  { id: "exp-chegada", label: "Boas-vindas", ...media("alta"), scroll: 1.2, linger: 0.35,
+  { id: "exp-chegada", label: "Boas-vindas", ...living("alta"), scroll: 1.2, linger: 0.35,
     eyebrow: "Lançamento · Divisa Santo André / São Bernardo",
     title: "Bem-vindo ao seu novo endereço.",
     body: "Apartamentos na planta a 2 minutos do Shopping Metrópole. Role a tela para entrar." },
-  { id: "exp-rua", label: "Localização", ...media("rua"), linger: 0.4,
+  { id: "exp-rua", label: "Localização", ...living("rua"), linger: 0.4,
     eyebrow: "Chegada",
     title: "Chegar em casa vai ser assim.",
     body: "Av. Pereira Barreto, na divisa com Santo André. Metrô Tamanduateí em 20 minutos.",
     cta: { primary: { label: "Ver no mapa", kind: "scroll", target: "localizacao" } } },
-  { id: "exp-piscina", label: "Lazer", ...media("piscina"), linger: 0.45,
+  { id: "exp-piscina", label: "Lazer", ...living("piscina"), linger: 0.45,
     eyebrow: "Sábado, 10h",
     title: "Férias sem pegar estrada.",
     body: "Piscina com deck e palmeiras. E mais de 40 espaços de lazer no seu condomínio." },
-  { id: "exp-bar", label: "Bar da piscina", ...media("bar"), linger: 0.4,
+  { id: "exp-bar", label: "Bar da piscina", ...living("bar"), linger: 0.4,
     eyebrow: "Sexta, 18h",
     title: "O happy hour é descendo o elevador.",
     body: "Bar da piscina para fechar a semana com quem você gosta.",
     cta: { primary: { label: "Ver os 40 espaços de lazer", kind: "scroll", target: "lazer" } } },
-  { id: "exp-gourmet", label: "Gourmet", ...media("churras"), linger: 0.4,
+  { id: "exp-gourmet", label: "Gourmet", ...living("churras"), linger: 0.4,
     eyebrow: "Domingo, 13h",
     title: "O churrasco da família tem lugar marcado.",
     body: "Pergolado, churrasqueira e mesa para todo mundo." },
-  { id: "exp-fogo", label: "Praça do fogo", ...media("fogo"), linger: 0.4,
+  { id: "exp-fogo", label: "Praça do fogo", ...living("fogo"), linger: 0.4,
     eyebrow: "Domingo, 20h",
     title: "E o dia termina ao redor do fogo.",
     body: "Venha sentir de perto. Um corretor acompanha a sua visita ao decorado.",
     cta: { primary: { label: "Quero visitar o decorado", kind: "lead" } } },
-  { id: "exp-apartamento", label: "Seu apartamento", ...media("apartamento"), scroll: 1.1, linger: 0.45,
+  { id: "exp-apartamento", label: "Seu apartamento", ...living("apartamento"), scroll: 1.1, linger: 0.45,
     eyebrow: "Agora, entre",
     title: "Este pode ser o seu.",
     body: "2 ou 3 dorms com suíte e varanda gourmet, de 60 a 75 m². Decorado de referência.",

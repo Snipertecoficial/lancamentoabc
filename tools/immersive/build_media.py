@@ -4,6 +4,7 @@ ComfyUI flight frames.
   python tools/immersive/build_media.py anchors   # real-render stops -> anchors/*.png + exp/img/*.webp
   python tools/immersive/build_media.py designed  # zoom + dissolve legs between real images (no AI)
   python tools/immersive/build_media.py flights   # ComfyUI frames -> scroll-scrubbed mp4 (24 fps)
+  python tools/immersive/build_media.py loops     # living-stop ambient loops (ping-pong) from ComfyUI frames
   python tools/immersive/build_media.py lazer     # leisure gallery webp (800 + 1600 wide)
   python tools/immersive/build_media.py report    # sizes against the 15 MB (phone) / 40 MB (desktop) budget
 
@@ -165,6 +166,30 @@ def lazer():
         print("lazer", slug)
 
 
+LOOPS = ["alta", "rua", "piscina", "bar", "churras", "fogo", "apartamento"]
+
+
+def loops():
+    """Living stops: ComfyUI frames loopt_<stop>_<169|916>_* (Wan 2.2 TI2V-5B, 49 frames, 24 fps) ->
+    ping-pong mp4 (forward + backward) so the loop starts and ends on the real still."""
+    import glob, shutil
+    for stop in LOOPS:
+        for portrait in (False, True):
+            fs = sorted(glob.glob(os.path.join(FRAMES, f"loopt_{stop}_{'916' if portrait else '169'}_*_.png")))
+            if not fs:
+                print("missing loop", stop, "portrait" if portrait else "desktop"); continue
+            tmp = os.path.join(WORK, "pingpong"); shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+            for k, f in enumerate(fs + fs[-2:0:-1]):
+                shutil.copy(f, os.path.join(tmp, f"f{k:04d}.png"))
+            w, h, crf = (540, 960, 30) if portrait else (1280, 720, 26)
+            out = os.path.join(VID, f"loop_{stop}{'-m' if portrait else ''}.mp4")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "24", "-i", os.path.join(tmp, "f%04d.png"),
+                            "-vf", f"scale={w}:{h}:flags=lanczos", "-an", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+                            "-pix_fmt", "yuv420p", "-g", "48", "-movflags", "+faststart", out], check=True)
+            shutil.rmtree(tmp)
+            print("loop", os.path.basename(out))
+
+
 def report():
     def total(suffix_m):
         files = [f for f in os.listdir(VID) if f.endswith(".mp4") and f.endswith("-m.mp4") == suffix_m]
@@ -177,4 +202,4 @@ def report():
 
 
 if __name__ == "__main__":
-    {"anchors": anchors, "designed": designed, "flights": flights, "lazer": lazer, "report": report}[sys.argv[1]]()
+    {"anchors": anchors, "designed": designed, "flights": flights, "lazer": lazer, "loops": loops, "report": report}[sys.argv[1]]()
