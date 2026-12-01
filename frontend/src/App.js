@@ -18,6 +18,7 @@ const CookieConsent = lazy(() => import("@/components/CookieConsent"));
 const ScrollProgress = lazy(() => import("@/components/ScrollProgress"));
 const ThankYou = lazy(() => import("@/components/ThankYou"));
 const PrivacyPage = lazy(() => import("@/components/PrivacyPage"));
+const ExperiencePage = lazy(() => import("@/components/ExperiencePage"));
 
 // Admin panel: separate lazy chunks, so the LP bundle never carries supabase-js.
 const LoginPage = lazy(() => import("@/painel/LoginPage"));
@@ -71,6 +72,7 @@ function App() {
           <Suspense fallback={<div className="min-h-screen bg-[#0A1930]" />}>
             <Routes>
               <Route path="/" element={<Home />} />
+              <Route path="/experiencia" element={<ExperiencePage />} />
               <Route path="/obrigado" element={<ThankYou />} />
               <Route path="/privacidade" element={<LeadCaptureProvider><PrivacyPage /></LeadCaptureProvider>} />
               <Route path="/login" element={<LoginPage />} />
