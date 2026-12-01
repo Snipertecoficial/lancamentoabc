@@ -186,7 +186,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: "Qual o valor do apartamento na planta?",
-    a: "Durante a oferta por tempo limitado de lançamento, as parcelas mensais começam em R$ 3.900 para as unidades compactas premium de 60m², e vão até R$ 5.200 para as plantas de 74m². Também aceitamos planos com entrada facilitada e parcela balão.",
+    a: "Os valores e as condições de lançamento são enviados por um corretor, junto com a tabela oficial atualizada. Há planos com entrada facilitada e parcela balão.",
   },
   {
     q: "Quando será a entrega do lançamento?",
