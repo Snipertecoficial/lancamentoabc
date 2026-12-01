@@ -7,6 +7,7 @@
      sections: [{ id, label, still, stillMobile, clip, clipMobile, accent, scroll, linger,
                   eyebrow, title, body, tags, cta: { primary: { label }, secondary: { label } } }],
      connectors: [url|null], connectorsMobile: [url|null],   // length = sections - 1
+     sections[].loop / loopMobile: ambient clip played in a loop while resting at the stop
      captions: [text|null],    // narration shown mid-flight, one per connector
      logo: { src, alt },       // brand mark top-left during the flight
      note,                     // small fixed footnote (e.g. 'Imagens meramente ilustrativas')
@@ -43,6 +44,7 @@ export function mountScrollWorld(container, config) {
   const SEGMENTS = [];
   SECTIONS.forEach((s, i) => {
     const dive = { kind: "dive", si: i, clip: s.clip, clipM: s.clipMobile, still: s.still, stillM: s.stillMobile,
+      loop: s.loop, loopM: s.loopMobile,
       accent: s.accent, w: s.scroll || DIVE_W, linger: s.linger || 0 };
     SEGMENTS.push(dive);
     s._seg = dive;
@@ -176,6 +178,39 @@ export function mountScrollWorld(container, config) {
       }).catch(() => { s.loading = false; s.failed = true; }); // a missing clip: the stills dissolve instead
   }
 
+  // A "living" stop: a short ambient clip that starts and ends on the stop's real still, played in a
+  // real-time loop while the visitor rests in the middle of the stop (not scroll-scrubbed).
+  function loadLoop(s) {
+    if (noVideo || s.loopLoading || s.loopFailed || !s.loop) return;
+    s.loopLoading = true;
+    const url = isMobile() && s.loopM ? s.loopM : s.loop;
+    fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((blob) => {
+        if (!alive) return;
+        if (blob.type && !blob.type.startsWith("video/")) throw new Error("not a video");
+        const v = document.createElement("video");
+        v.className = "sw-scene__loop";
+        v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
+        v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("loop", ""); v.setAttribute("aria-hidden", "true");
+        const src = URL.createObjectURL(blob); objectUrls.push(src); v.src = src;
+        v.addEventListener("loadeddata", () => { s.loopReady = true; read(); });
+        s.el.appendChild(v); s.loopEl = v;
+      }).catch(() => { s.loopLoading = false; s.loopFailed = true; });
+  }
+
+  function setLoop(s, on) {
+    const v = s.loopEl;
+    if (!v || !s.loopReady) return;
+    if (on) {
+      clearTimeout(s.loopPause);
+      v.classList.add("is-on");
+      if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+    } else if (v.classList.contains("is-on")) {
+      v.classList.remove("is-on");
+      s.loopPause = setTimeout(() => { try { v.pause(); } catch (e) { /* ignore */ } }, 450);
+    }
+  }
+
   function read() {
     if (!alive) return;
     const y = (window.scrollY || window.pageYOffset) - top;
@@ -189,7 +224,7 @@ export function mountScrollWorld(container, config) {
     for (let i = 0; i < NSEG; i++) if (y >= SEGMENTS[i].start) ci = i;
     for (let i = 0; i < NSEG; i++) {
       const s = SEGMENTS[i];
-      if (y > s.start - 1.6 * vh && y < s.end + 1.6 * vh) loadClip(s);
+      if (y > s.start - 1.6 * vh && y < s.end + 1.6 * vh) { loadClip(s); if (s.kind === "dive") loadLoop(s); }
       const local = clamp((y - s.start) / (s.end - s.start), 0, 1);
       s.target = s.linger ? lingerEase(local, s.linger) : local;
       let outside = 0;
@@ -198,10 +233,11 @@ export function mountScrollWorld(container, config) {
       const op = i === NSEG - 1 && y > s.end ? 1 : smooth(1 - outside / fade);
       s.el.style.opacity = op; s.visible = op > 0.001 && past < 1;
       s.el.style.zIndex = i === ci ? "120" : String(100 + Math.round(op * 10));
+      if (s.loop) setLoop(s, i === ci && local > 0.12 && local < 0.88 && past < 1);
       if (!s.hasClip || !s.ready) {
         // A stop without video "breathes" on its real still and returns to scale 1 at both ends,
         // so it meets the flights' first and last frames (the same image) without a jump.
-        const sc = reduce || s.kind === "conn" ? 1 : 1 + 0.035 * Math.sin(Math.PI * local);
+        const sc = reduce || s.kind === "conn" || s.loopReady ? 1 : 1 + 0.035 * Math.sin(Math.PI * local);
         s.img.style.transform = `scale(${sc.toFixed(4)})`;
       }
     }
@@ -295,6 +331,7 @@ export function mountScrollWorld(container, config) {
       window.removeEventListener("orientationchange", layout);
       window.removeEventListener("load", layout);
       copylayer.removeEventListener("click", onCopyClick);
+      SEGMENTS.forEach((s) => { clearTimeout(s.loopPause); if (s.loopEl) { try { s.loopEl.pause(); } catch (e) { /* ignore */ } } });
       SEGMENTS.forEach((s) => { if (s.video) { try { s.video.pause(); s.video.removeAttribute("src"); s.video.load(); } catch (e) { /* ignore */ } } });
       objectUrls.forEach((u) => URL.revokeObjectURL(u));
       while (container.firstChild) container.removeChild(container.firstChild);
@@ -321,6 +358,8 @@ function injectCSS() {
   .sw-stage{position:fixed;inset:0;z-index:10;pointer-events:none;background:var(--sw-bg);}
   .sw-scene{position:absolute;inset:0;opacity:0;overflow:hidden;will-change:opacity;}
   .sw-scene__video,.sw-scene__still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 45%;}
+  .sw-scene__loop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 45%;z-index:2;opacity:0;transition:opacity .4s ease-out;}
+  .sw-scene__loop.is-on{opacity:1;}
   .sw-scene__still{will-change:transform;} .sw-scene.has-clip .sw-scene__still{opacity:0;} .sw-scene__video{z-index:1;}
   .sw-copylayer{position:fixed;inset:0;z-index:20;pointer-events:none;}
   .sw-copylayer::before{content:"";position:absolute;inset:0;width:min(64vw,900px);background:linear-gradient(90deg,color-mix(in srgb,var(--sw-bg) 94%,transparent) 0%,color-mix(in srgb,var(--sw-bg) 86%,transparent) 42%,color-mix(in srgb,var(--sw-bg) 45%,transparent) 72%,transparent 100%);}
