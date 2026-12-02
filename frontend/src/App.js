@@ -71,8 +71,10 @@ function App() {
         <ErrorBoundary>
           <Suspense fallback={<div className="min-h-screen bg-[#0A1930]" />}>
             <Routes>
-              <Route path="/" element={<Home />} />
+              {/* The immersive journey is the official landing; the previous landing stays at /classica. */}
+              <Route path="/" element={<ExperiencePage />} />
               <Route path="/experiencia" element={<ExperiencePage />} />
+              <Route path="/classica" element={<Home />} />
               <Route path="/obrigado" element={<ThankYou />} />
               <Route path="/privacidade" element={<LeadCaptureProvider><PrivacyPage /></LeadCaptureProvider>} />
               <Route path="/login" element={<LoginPage />} />
