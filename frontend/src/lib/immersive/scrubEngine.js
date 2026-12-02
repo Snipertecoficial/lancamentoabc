@@ -11,7 +11,8 @@
      captions: [text|null],    // narration shown mid-flight, one per connector
      logo: { src, alt },       // brand mark top-left during the flight
      note,                     // small fixed footnote (e.g. 'Imagens meramente ilustrativas')
-     diveScroll, connScroll, crossfade, hint,
+     diveScroll, connScroll, crossfade, hint, hintMobile,
+     nextHint,                 // after the last stop: "keep scrolling" button that jumps to the page below
      lite,                     // true = never load video: real stills cross-dissolve on scroll
      onSection(index),         // the scene in view changed
      onCta(index, which),      // a scene button was pressed ("primary" | "secondary")
@@ -60,8 +61,13 @@ export function mountScrollWorld(container, config) {
   const copylayer = el("div", "sw-copylayer");
   const route = el("div", "sw-route");
   const hint = el("div", "sw-hint");
-  const hintText = el("span"); hintText.textContent = config.hint || "role para entrar"; hint.appendChild(hintText);
-  hint.appendChild(el("i"));
+  const hintText = el("span");
+  hintText.textContent = (isMobile() && config.hintMobile) || config.hint || "role para entrar"; hint.appendChild(hintText);
+  hint.appendChild(el("i", "sw-hint__mouse"));
+  hint.appendChild(el("b", "sw-hint__swipe")); // phones: chevrons rising, the gesture to make
+  // After the last stop: says the page goes on (tour video, leisure, location) and jumps there on tap.
+  const next = el("button", "sw-next"); next.type = "button";
+  next.innerHTML = `<span>${esc(config.nextHint || "Continue descendo")}</span><i aria-hidden="true"></i>`;
   const track = el("div", "sw-track");
   const note = el("div", "sw-note"); note.textContent = config.note || "";
   if (config.note) stage.appendChild(note);
@@ -70,8 +76,8 @@ export function mountScrollWorld(container, config) {
     const im = el("img"); im.src = config.logo.src; im.alt = config.logo.alt || ""; logo.appendChild(im);
     stage.appendChild(logo);
   }
-  const fixedLayers = [stage, copylayer, route, hint];
-  [stage, copylayer, route, hint, track].forEach((n) => container.appendChild(n));
+  const fixedLayers = [stage, copylayer, route, hint, next];
+  [stage, copylayer, route, hint, next, track].forEach((n) => container.appendChild(n));
 
   SEGMENTS.forEach((s, k) => {
     const scene = el("div", "sw-scene"); scene.style.setProperty("--sw-accent", s.accent || "");
@@ -90,7 +96,7 @@ export function mountScrollWorld(container, config) {
     const top = s.copyMobile === "top";
     const shade = el("div", "sw-shade" + (top ? " sw-shade--top" : ""));
     stage.appendChild(shade); shades.push(shade); // over the scenes, under the logo and the note
-    const c = el("article", "sw-copy" + (i === 0 ? " sw-copy--hero" : "") + (top ? " sw-copy--top" : "")); c.style.setProperty("--sw-accent", s.accent || "");
+    const c = el("article", "sw-copy" + (i === 0 ? " sw-copy--hero" : "") + (i === SECTIONS.length - 1 ? " sw-copy--last" : "") + (top ? " sw-copy--top" : "")); c.style.setProperty("--sw-accent", s.accent || "");
     const words = String(s.title || "").split(/\s+/).filter(Boolean)
       .map((w, k) => `<span class="sw-w" style="--i:${k}">${esc(w)}</span>`).join(" ");
     c.innerHTML =
@@ -102,7 +108,7 @@ export function mountScrollWorld(container, config) {
     copylayer.appendChild(c); copies.push(c);
     const dot = el("button", "sw-route__dot"); dot.type = "button";
     dot.setAttribute("aria-label", s.label || `Cena ${i + 1}`);
-    dot.innerHTML = `<span class="sw-route__label">${esc(s.label || "")}</span><i></i>`;
+    dot.innerHTML = `<span class="sw-route__label"><em>Próximo: </em>${esc(s.label || "")}</span><i></i>`;
     dot.addEventListener("click", () => jumpTo(i)); route.appendChild(dot); dots.push(dot);
   });
 
@@ -125,6 +131,8 @@ export function mountScrollWorld(container, config) {
   const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
   const lingerEase = (x, L) => { L = clamp(L); const c = x - 0.5; return (1 - L) * x + L * (4 * c * c * c + 0.5); };
   let vh = window.innerHeight, top = 0, totalW = 0, activeIndex = -1, ticking = false, alive = true;
+  let flashTimer = 0, nudgeTimer = 0;
+  const NUDGE_MS = 3500;
   let laidOutW = window.innerWidth;
   const objectUrls = [];
   const seekSamples = []; let slowReported = false;
@@ -276,12 +284,29 @@ export function mountScrollWorld(container, config) {
     const near = clamp(cur.kind === "dive" ? cur.si
       : ((y - cur.start) / (cur.end - cur.start) > 0.5 ? cur.si + 1 : cur.si), 0, N - 1);
     if (near !== activeIndex) {
+      const first = activeIndex === -1;
       activeIndex = near;
       dots.forEach((d, k) => d.classList.toggle("is-active", k === near));
       container.style.setProperty("--sw-accent", SECTIONS[near].accent || "");
       if (config.onSection) config.onSection(near);
+      // The side menu names the stop just reached for a moment: it reads as "you are here".
+      if (!first) { route.classList.add("is-flash"); clearTimeout(flashTimer); flashTimer = setTimeout(() => route.classList.remove("is-flash"), 2200); }
     }
     hint.style.opacity = String(clamp(1 - y / (0.5 * vh)) * (1 - past));
+    const lastSeg = SECTIONS[N - 1]._seg;
+    const nx = smooth(((y - lastSeg.start) / (lastSeg.end - lastSeg.start) - 0.15) / 0.3) * (1 - past);
+    next.style.opacity = String(nx);
+    next.style.pointerEvents = nx > 0.5 ? "auto" : "none";
+    next.tabIndex = nx > 0.5 ? 0 : -1;
+    // Someone who stops scrolling mid-journey gets a nudge: the next stop lights up in the side menu.
+    route.classList.remove("is-nudge");
+    clearTimeout(nudgeTimer);
+    if (past < 1 && activeIndex < N - 1) {
+      nudgeTimer = setTimeout(() => {
+        dots.forEach((d, k) => d.classList.toggle("is-next", k === activeIndex + 1));
+        route.classList.add("is-nudge");
+      }, NUDGE_MS);
+    }
     ticking = false;
   }
 
@@ -317,6 +342,8 @@ export function mountScrollWorld(container, config) {
     if (coarse && window.innerWidth === laidOutW) return;
     layout();
   }
+  const onNext = () => window.scrollTo({ top: top + (totalW + 1) * vh, behavior: reduce ? "auto" : "smooth" });
+  next.addEventListener("click", onNext);
   window.addEventListener("pointerdown", onFirstGesture, { once: true, passive: true });
   window.addEventListener("touchstart", onFirstGesture, { once: true, passive: true });
   window.addEventListener("scroll", onScroll, { passive: true });
@@ -329,6 +356,8 @@ export function mountScrollWorld(container, config) {
   return {
     destroy() {
       alive = false;
+      clearTimeout(flashTimer); clearTimeout(nudgeTimer);
+      next.removeEventListener("click", onNext);
       window.removeEventListener("pointerdown", onFirstGesture);
       window.removeEventListener("touchstart", onFirstGesture);
       window.removeEventListener("scroll", onScroll);
@@ -402,6 +431,18 @@ function injectCSS() {
   .sw-hint i{width:22px;height:34px;border-radius:12px;border:2px solid color-mix(in srgb,var(--sw-ink) 35%,transparent);position:relative;}
   .sw-hint i::after{content:"";position:absolute;left:50%;top:7px;width:4px;height:7px;border-radius:2px;background:var(--sw-accent);transform:translateX(-50%);animation:sw-wheel 1.7s ease-in-out infinite;}
   @keyframes sw-wheel{0%{opacity:0;top:6px}40%{opacity:1}100%{opacity:0;top:17px}}
+  .sw-hint__swipe{display:none;}
+  .sw-route__label em{font-style:normal;display:none;}
+  .sw-route.is-nudge .sw-route__dot.is-active .sw-route__label{opacity:0;}
+  .sw-route.is-nudge .sw-route__dot.is-next .sw-route__label{opacity:1;}
+  .sw-route.is-nudge .sw-route__dot.is-next .sw-route__label em{display:inline;}
+  .sw-route.is-nudge .sw-route__dot.is-next i{background:var(--sw-ink);animation:sw-pulse 1.3s ease-in-out infinite;}
+  @keyframes sw-pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--sw-ink) 60%,transparent);}50%{box-shadow:0 0 0 7px transparent;transform:scale(1.35);}}
+  .sw-next{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:45;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:11px 18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--sw-ink) 28%,transparent);background:color-mix(in srgb,var(--sw-bg) 72%,transparent);backdrop-filter:blur(8px);color:var(--sw-ink);font:600 .78rem var(--sw-font-body);letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;cursor:pointer;opacity:0;pointer-events:none;}
+  .sw-next:focus-visible{outline:2px solid var(--sw-ink);outline-offset:3px;}
+  .sw-next i{width:9px;height:9px;border-right:2px solid var(--sw-accent);border-bottom:2px solid var(--sw-accent);transform:rotate(45deg);margin-top:-4px;animation:sw-down 1.4s ease-in-out infinite;}
+  @keyframes sw-down{0%,100%{translate:0 0;}50%{translate:0 4px;}}
+  .sw-root.sw-past .sw-next{visibility:hidden;}
   .sw-track{position:relative;z-index:1;width:100%;pointer-events:none;}
   .sw-root.sw-past .sw-stage,.sw-root.sw-past .sw-copylayer,.sw-root.sw-past .sw-route,.sw-root.sw-past .sw-hint{visibility:hidden;}
   @media (max-width:860px){
@@ -415,11 +456,27 @@ function injectCSS() {
     .sw-note{top:calc(28px + env(safe-area-inset-top,0px));right:14px;font-size:9px;}
     .sw-logo{height:40px;padding:4px 8px;}
     .sw-copy__body{max-width:none;font-size:clamp(.98rem,3.8vw,1.08rem);}
-    .sw-route{gap:14px;right:4px;} .sw-route__label{display:none;}
-    .sw-hint{display:none;}
+    /* Side menu: a visible capsule; it names the stop just reached, and the next one when idle. */
+    .sw-route{gap:10px;right:4px;padding:10px 3px;border-radius:999px;background:color-mix(in srgb,var(--sw-bg) 55%,transparent);border:1px solid color-mix(in srgb,var(--sw-ink) 16%,transparent);backdrop-filter:blur(8px);}
+    .sw-route::before{top:20px;bottom:20px;opacity:.25;}
+    .sw-route__dot i{width:9px;height:9px;background:color-mix(in srgb,var(--sw-ink) 72%,transparent);}
+    .sw-route__dot.is-active i{transform:scale(1.6);box-shadow:0 0 0 3px color-mix(in srgb,var(--sw-accent) 35%,transparent);}
+    .sw-route__label{right:34px;font-size:.74rem;opacity:0;}
+    .sw-route__dot.is-active .sw-route__label{opacity:0;}
+    .sw-route.is-flash .sw-route__dot.is-active .sw-route__label{opacity:1;}
+    .sw-route.is-nudge .sw-route__dot.is-next .sw-route__label{opacity:1;}
+    /* Teach the gesture: a pill with rising chevrons above the contact bar on the first screen. */
+    .sw-copy--hero,.sw-copy--last{bottom:calc(150px + env(safe-area-inset-bottom,0px));}
+    .sw-hint{bottom:calc(88px + env(safe-area-inset-bottom,0px));flex-direction:row;gap:10px;padding:9px 16px;border-radius:999px;background:color-mix(in srgb,var(--sw-bg) 62%,transparent);backdrop-filter:blur(8px);border:1px solid color-mix(in srgb,var(--sw-ink) 18%,transparent);color:var(--sw-ink);font-weight:600;letter-spacing:.12em;white-space:nowrap;}
+    .sw-hint__mouse{display:none;}
+    .sw-hint__swipe{display:block;position:relative;width:12px;height:18px;}
+    .sw-hint__swipe::before,.sw-hint__swipe::after{content:"";position:absolute;left:1px;width:8px;height:8px;border-left:2px solid var(--sw-accent);border-top:2px solid var(--sw-accent);transform:rotate(45deg);animation:sw-up 1.5s ease-in-out infinite;}
+    .sw-hint__swipe::before{top:8px;} .sw-hint__swipe::after{top:2px;animation-delay:.2s;}
+    @keyframes sw-up{0%{opacity:0;translate:0 6px;}50%{opacity:1;}100%{opacity:0;translate:0 -4px;}}
+    .sw-next{bottom:calc(88px + env(safe-area-inset-bottom,0px));font-size:.72rem;padding:10px 16px;}
   }
   @media (hover:none) and (pointer:coarse){ .sw-route__dot{width:26px;height:26px;} .sw-btn{padding:14px 22px;} }
-  @media (prefers-reduced-motion:reduce){ .sw-hint i::after{animation:none;} .sw-w,.sw-copy__eyebrow,.sw-copy__body,.sw-copy__cta{transition:none;transform:none!important;} }
+  @media (prefers-reduced-motion:reduce){ .sw-hint i::after,.sw-hint__swipe::before,.sw-hint__swipe::after,.sw-next i,.sw-route__dot i{animation:none!important;} .sw-w,.sw-copy__eyebrow,.sw-copy__body,.sw-copy__cta{transition:none;transform:none!important;} }
   `;
   // Unlayered on purpose: the site's Tailwind preflight is unlayered too, and a layered sheet would
   // lose to its element resets (h2, button). Every rule here is scoped by an .sw-* class.

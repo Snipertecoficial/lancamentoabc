@@ -52,6 +52,8 @@ const ImmersiveJourney = () => {
       connScroll: 1.0,
       crossfade: 0.06,
       hint: "role para entrar",
+      hintMobile: "Deslize para cima e explore",
+      nextHint: "Continue descendo · tour em vídeo",
       lite,
       onSection,
       onCta,
