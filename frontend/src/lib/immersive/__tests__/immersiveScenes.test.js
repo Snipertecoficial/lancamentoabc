@@ -4,7 +4,7 @@ test("cada cena para numa imagem real nos dois formatos (sem vídeo nas paradas)
   IMMERSIVE_SCENES.forEach((s) => {
     expect(s.id).toMatch(/^exp-[a-z]+$/);
     expect(s.still).toMatch(/^\/exp\/img\/[a-z]+\.webp$/);
-    expect(s.stillMobile).toMatch(/^\/exp\/img\/[a-z]+-m\.webp$/);
+    expect(s.stillMobile).toMatch(/^\/exp\/img\/[a-z]+-m\.webp(\?v=\d+)?$/);
     expect(s.clip).toBeUndefined();
     expect(s.title).toBeTruthy();
   });
@@ -14,7 +14,7 @@ test("cada cena para numa imagem real nos dois formatos (sem vídeo nas paradas)
 test("paradas vivas: todas menos a planta têm mini vídeo em loop nos dois formatos", () => {
   IMMERSIVE_SCENES.filter((s) => s.id !== "exp-planta").forEach((s) => {
     expect(s.loop).toMatch(/^\/exp\/vid\/loop_[a-z]+\.mp4$/);
-    expect(s.loopMobile).toMatch(/^\/exp\/vid\/loop_[a-z]+-m\.mp4$/);
+    expect(s.loopMobile).toMatch(/^\/exp\/vid\/loop_[a-z]+-m\.mp4(\?v=\d+)?$/);
   });
   expect(IMMERSIVE_SCENES.find((s) => s.id === "exp-planta").loop).toBeUndefined();
 });
@@ -22,7 +22,7 @@ test("paradas vivas: todas menos a planta têm mini vídeo em loop nos dois form
 test("um trecho de voo entre cada par de cenas, nos dois formatos", () => {
   expect(IMMERSIVE_CONNECTORS).toHaveLength(IMMERSIVE_SCENES.length - 1);
   expect(IMMERSIVE_CONNECTORS_MOBILE).toHaveLength(IMMERSIVE_SCENES.length - 1);
-  IMMERSIVE_CONNECTORS_MOBILE.forEach((c) => expect(c).toMatch(/-m\.mp4$/));
+  IMMERSIVE_CONNECTORS_MOBILE.forEach((c) => expect(c).toMatch(/-m\.mp4(\?v=\d+)?$/));
 });
 
 test("todo botão de cena tem um destino válido e as mensagens de WhatsApp existem", () => {

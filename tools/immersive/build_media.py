@@ -5,6 +5,7 @@ ComfyUI flight frames.
   python tools/immersive/build_media.py designed  # zoom + dissolve legs between real images (no AI)
   python tools/immersive/build_media.py flights   # ComfyUI frames -> scroll-scrubbed mp4 (24 fps)
   python tools/immersive/build_media.py loops     # living-stop ambient loops (ping-pong) from ComfyUI frames
+  python tools/immersive/build_media.py reframe   # ONCE after flights: pans on phone legs touching REFRAMED stops
   python tools/immersive/build_media.py lazer     # leisure gallery webp (800 + 1600 wide)
   python tools/immersive/build_media.py report    # sizes against the 15 MB (phone) / 40 MB (desktop) budget
 
@@ -37,7 +38,11 @@ STOPS = {
     "apartamento": ("DECORADO_02_02.jpg", 0.5, 0.5, "cover"),
     "planta": ("DECORADO_02_OP01_FINAL R01.jpg", 0.5, 0.5, "contain"),
 }
-PORTRAIT_FX = {"rua": 0.4}
+# Phone crops aim at each stop's subject: the grill and table (churras), the fire pit (fogo).
+PORTRAIT_FX = {"rua": 0.4, "churras": 0.27, "fogo": 0.66}
+# Phone flights were generated on centred crops (fx 0.5); where a stop's phone crop moved, the flight
+# gets a short pan over the real render between the centred crop and the stop's crop (see reframe).
+REFRAMED = {"churras": 0.27, "fogo": 0.66}
 DESIGNED = [("fogo", "apartamento"), ("apartamento", "planta")]
 FLIGHTS = ["alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo"]
 
@@ -166,6 +171,39 @@ def lazer():
         print("lazer", slug)
 
 
+def pan_frames(name, fx_from, fx_to, n=20):
+    """A horizontal camera pan across the real render, between two phone crops at the same scale."""
+    f, _, fy, _ = STOPS[name]
+    im = Image.open(os.path.join(RENDERS, f)).convert("RGB")
+    return [crop(im, 9 / 16, fx_from + (fx_to - fx_from) * smooth(k / (n - 1)), fy).resize((540, 960), Image.LANCZOS) for k in range(n)]
+
+
+def reframe():
+    """Phone flights into/out of a re-framed stop: decode the existing clip and add the pan at the end
+    (arriving) and/or the start (leaving), so every seam still meets the stop's exact still."""
+    import shutil
+    for leg in FLIGHTS:
+        a, b = leg.split("_")
+        if a not in REFRAMED and b not in REFRAMED:
+            continue
+        src = os.path.join(VID, leg + "-m.mp4")
+        tmp = os.path.join(WORK, "reframe_tmp"); shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-i", src, os.path.join(tmp, "v%04d.png")], check=True)
+        frames = [Image.open(os.path.join(tmp, f)).convert("RGB") for f in sorted(os.listdir(tmp))]
+        if a in REFRAMED:
+            frames = pan_frames(a, REFRAMED[a], 0.5) + frames
+        if b in REFRAMED:
+            frames = frames + pan_frames(b, 0.5, REFRAMED[b])
+        for f in os.listdir(tmp):
+            os.remove(os.path.join(tmp, f))
+        for k, fr in enumerate(frames):
+            fr.save(os.path.join(tmp, f"f{k:04d}.png"))
+        out = os.path.join(WORK, leg + "-m.reframed.mp4")
+        encode(os.path.join(tmp, "f%04d.png"), 24, out, 540, 960, 28, 4, False)
+        shutil.move(out, src); shutil.rmtree(tmp)
+        print("reframed", leg, len(frames), "frames")
+
+
 LOOPS = ["alta", "rua", "piscina", "bar", "churras", "fogo", "apartamento"]
 
 
@@ -202,4 +240,5 @@ def report():
 
 
 if __name__ == "__main__":
-    {"anchors": anchors, "designed": designed, "flights": flights, "lazer": lazer, "loops": loops, "report": report}[sys.argv[1]]()
+    {"anchors": anchors, "designed": designed, "flights": flights, "lazer": lazer, "loops": loops, "reframe": reframe,
+     "report": report}[sys.argv[1]]()

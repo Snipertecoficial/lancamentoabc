@@ -8,13 +8,17 @@
 // decision (visit, floor plan, price table). No price on the page.
 
 const img = (n) => `/exp/img/${n}.webp`;
-const imgM = (n) => `/exp/img/${n}-m.webp`;
+// Phone media version: bump it whenever the phone crops change, so phones never mix a cached old
+// crop with a new one at a seam.
+const VM = "?v=2";
+const imgM = (n) => `/exp/img/${n}-m.webp${VM}`;
 // Stops are the real stills themselves (the engine breathes them on scroll); only the flights
 // between stops are video. This keeps the phone download within the 15 MB budget.
 const media = (n) => ({ still: img(n), stillMobile: imgM(n) });
 // A living stop also has a short ambient loop (water, leaves, fire, light) that plays while the
 // visitor rests there; it starts and ends on the same real still (ping-pong), so it never pops.
-const living = (n) => ({ ...media(n), loop: `/exp/vid/loop_${n}.mp4`, loopMobile: `/exp/vid/loop_${n}-m.mp4` });
+// copyMobile "top": on phones the copy sits at the top, because the stop's subject is low in the frame.
+const living = (n) => ({ ...media(n), loop: `/exp/vid/loop_${n}.mp4`, loopMobile: `/exp/vid/loop_${n}-m.mp4${VM}` });
 
 export const IMMERSIVE_NOTE = "Imagens meramente ilustrativas";
 
@@ -34,25 +38,25 @@ export const IMMERSIVE_SCENES = [
     title: "Chegar em casa vai ser assim.",
     body: "Av. Pereira Barreto, na divisa com Santo André. Metrô Tamanduateí em 20 minutos.",
     cta: { primary: { label: "Ver no mapa", kind: "scroll", target: "localizacao" } } },
-  { id: "exp-piscina", label: "Lazer", ...living("piscina"), linger: 0.45,
+  { id: "exp-piscina", label: "Lazer", ...living("piscina"), copyMobile: "top", linger: 0.45,
     eyebrow: "Sábado, 10h",
     title: "Férias sem pegar estrada.",
     body: "Piscina com deck e palmeiras. E mais de 40 espaços de lazer no seu condomínio." },
-  { id: "exp-bar", label: "Bar da piscina", ...living("bar"), linger: 0.4,
+  { id: "exp-bar", label: "Bar da piscina", ...living("bar"), copyMobile: "top", linger: 0.4,
     eyebrow: "Sexta, 18h",
     title: "O happy hour é descendo o elevador.",
     body: "Bar da piscina para fechar a semana com quem você gosta.",
     cta: { primary: { label: "Ver os 40 espaços de lazer", kind: "scroll", target: "lazer" } } },
-  { id: "exp-gourmet", label: "Gourmet", ...living("churras"), linger: 0.4,
+  { id: "exp-gourmet", label: "Gourmet", ...living("churras"), copyMobile: "top", linger: 0.4,
     eyebrow: "Domingo, 13h",
     title: "O churrasco da família tem lugar marcado.",
     body: "Pergolado, churrasqueira e mesa para todo mundo." },
-  { id: "exp-fogo", label: "Praça do fogo", ...living("fogo"), linger: 0.4,
+  { id: "exp-fogo", label: "Praça do fogo", ...living("fogo"), copyMobile: "top", linger: 0.4,
     eyebrow: "Domingo, 20h",
     title: "E o dia termina ao redor do fogo.",
     body: "Venha sentir de perto. Um corretor acompanha a sua visita ao decorado.",
     cta: { primary: { label: "Quero visitar o decorado", kind: "lead" } } },
-  { id: "exp-apartamento", label: "Seu apartamento", ...living("apartamento"), scroll: 1.1, linger: 0.45,
+  { id: "exp-apartamento", label: "Seu apartamento", ...living("apartamento"), copyMobile: "top", scroll: 1.1, linger: 0.45,
     eyebrow: "Agora, entre",
     title: "Este pode ser o seu.",
     body: "2 ou 3 dorms com suíte e varanda gourmet, de 60 a 75 m². Decorado de referência.",
@@ -70,7 +74,7 @@ export const IMMERSIVE_SCENES = [
 // both real images. Each flight carries a short narration shown mid-flight.
 const LEGS = ["alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo", "fogo_apartamento", "apartamento_planta"];
 export const IMMERSIVE_CONNECTORS = LEGS.map((l) => `/exp/vid/${l}.mp4`);
-export const IMMERSIVE_CONNECTORS_MOBILE = LEGS.map((l) => `/exp/vid/${l}-m.mp4`);
+export const IMMERSIVE_CONNECTORS_MOBILE = LEGS.map((l) => `/exp/vid/${l}-m.mp4${VM}`);
 export const IMMERSIVE_CAPTIONS = [
   "Descendo até a sua rua…",
   "Subindo para o deck de lazer…",

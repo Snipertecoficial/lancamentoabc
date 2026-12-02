@@ -83,9 +83,14 @@ export function mountScrollWorld(container, config) {
     Object.assign(s, { el: scene, img, video: null, hasClip: false, loading: false, ready: false, cur: 0, target: 0, visible: false });
   });
 
-  const copies = []; const dots = [];
+  const copies = []; const shades = []; const dots = [];
   SECTIONS.forEach((s, i) => {
-    const c = el("article", "sw-copy" + (i === 0 ? " sw-copy--hero" : "")); c.style.setProperty("--sw-accent", s.accent || "");
+    // Phones: a stop whose subject sits low in the frame (pool, grill, fire) puts its copy at the top,
+    // so the text and its shade never cover what the stop is about. Each copy brings its own shade.
+    const top = s.copyMobile === "top";
+    const shade = el("div", "sw-shade" + (top ? " sw-shade--top" : ""));
+    stage.appendChild(shade); shades.push(shade); // over the scenes, under the logo and the note
+    const c = el("article", "sw-copy" + (i === 0 ? " sw-copy--hero" : "") + (top ? " sw-copy--top" : "")); c.style.setProperty("--sw-accent", s.accent || "");
     const words = String(s.title || "").split(/\s+/).filter(Boolean)
       .map((w, k) => `<span class="sw-w" style="--i:${k}">${esc(w)}</span>`).join(" ");
     c.innerHTML =
@@ -251,7 +256,7 @@ export function mountScrollWorld(container, config) {
       else if (i === N - 1) cop = before ? 0 : smooth(pr / 0.4);
       else cop = before || after ? 0 : smooth(1 - Math.abs(pr - 0.5) / 0.5);
       const c = copies[i];
-      c.style.opacity = cop;
+      c.style.opacity = cop; shades[i].style.opacity = cop;
       if (cop > 0.35) c.classList.add("is-in"); else if (cop < 0.05) c.classList.remove("is-in");
       c.style.transform = reduce ? "" : `translateY(${((0.5 - pr) * 3).toFixed(2)}vh)`;
       c.style.pointerEvents = cop > 0.5 && past < 0.5 ? "auto" : "none";
@@ -362,6 +367,7 @@ function injectCSS() {
   .sw-scene__loop.is-on{opacity:1;}
   .sw-scene__still{will-change:transform;} .sw-scene.has-clip .sw-scene__still{opacity:0;} .sw-scene__video{z-index:1;}
   .sw-copylayer{position:fixed;inset:0;z-index:20;pointer-events:none;}
+  .sw-shade{display:none;}
   .sw-copylayer::before{content:"";position:absolute;inset:0;width:min(64vw,900px);background:linear-gradient(90deg,color-mix(in srgb,var(--sw-bg) 94%,transparent) 0%,color-mix(in srgb,var(--sw-bg) 86%,transparent) 42%,color-mix(in srgb,var(--sw-bg) 45%,transparent) 72%,transparent 100%);}
   .sw-copy{position:absolute;left:clamp(18px,5vw,72px);top:50%;transform:translateY(-50%);width:min(42vw,500px);opacity:0;will-change:opacity,transform;}
   .sw-copy--hero .sw-copy__title{font-size:clamp(2.8rem,6.2vw,5.4rem);line-height:.98;}
@@ -399,7 +405,10 @@ function injectCSS() {
   .sw-track{position:relative;z-index:1;width:100%;pointer-events:none;}
   .sw-root.sw-past .sw-stage,.sw-root.sw-past .sw-copylayer,.sw-root.sw-past .sw-route,.sw-root.sw-past .sw-hint{visibility:hidden;}
   @media (max-width:860px){
-    .sw-copylayer::before{width:100%;height:62%;top:auto;bottom:0;background:linear-gradient(0deg,var(--sw-bg) 6%,color-mix(in srgb,var(--sw-bg) 72%,transparent) 48%,transparent 100%);}
+    .sw-copylayer::before{display:none;}
+    .sw-shade{display:block;position:absolute;z-index:150;left:0;right:0;bottom:0;height:62%;opacity:0;pointer-events:none;background:linear-gradient(0deg,var(--sw-bg) 6%,color-mix(in srgb,var(--sw-bg) 72%,transparent) 48%,transparent 100%);}
+    .sw-shade--top{top:0;bottom:auto;height:58%;background:linear-gradient(180deg,var(--sw-bg) 4%,color-mix(in srgb,var(--sw-bg) 74%,transparent) 50%,transparent 100%);}
+    .sw-copy.sw-copy--top{top:calc(74px + env(safe-area-inset-top,0px));bottom:auto;}
     .sw-copy{left:max(18px,env(safe-area-inset-left,0px));right:max(40px,calc(env(safe-area-inset-right,0px) + 30px));top:auto;transform:none;width:auto;max-width:560px;bottom:calc(104px + env(safe-area-inset-bottom,0px));}
     .sw-copy__title{font-size:clamp(2rem,8vw,2.8rem);}
     .sw-copy--hero{width:auto;} .sw-copy--hero .sw-copy__title{font-size:clamp(2.6rem,11vw,3.4rem);}
