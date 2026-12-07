@@ -35,7 +35,7 @@ test("abas por categoria com a contagem, sem emoji, e a grade troca ao escolher 
 });
 
 test("imagens servidas pelo próprio site, otimizadas", () => {
-  tiles().forEach((b) => expect(b.querySelector("img").getAttribute("src")).toMatch(/^\/exp\/lazer\/[a-z0-9-]+-800\.webp$/));
+  tiles().forEach((b) => expect(b.querySelector("img").getAttribute("src")).toMatch(/^\/exp\/lazer\/[a-z0-9-]+-800\.webp(\?v=\d+)?$/));
 });
 
 test("tocar num espaço abre em tela cheia; setas navegam; Esc fecha", async () => {

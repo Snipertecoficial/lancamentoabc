@@ -7,10 +7,10 @@
 // Buttons climb a commitment ladder: early stops offer looks (map, leisure), later stops ask for the
 // decision (visit, floor plan, price table). No price on the page.
 
-const img = (n) => `/exp/img/${n}.webp`;
-// Phone media version: bump it whenever the phone crops change, so phones never mix a cached old
-// crop with a new one at a seam.
+// Media version, on every journey file: the server lets browsers keep /exp for 30 days, so bump it
+// whenever any still or clip changes (and phones never mix a cached old crop with a new one at a seam).
 const VM = "?v=2";
+const img = (n) => `/exp/img/${n}.webp${VM}`;
 const imgM = (n) => `/exp/img/${n}-m.webp${VM}`;
 // Stops are the real stills themselves (the engine breathes them on scroll); only the flights
 // between stops are video. This keeps the phone download within the 15 MB budget.
@@ -18,7 +18,7 @@ const media = (n) => ({ still: img(n), stillMobile: imgM(n) });
 // A living stop also has a short ambient loop (water, leaves, fire, light) that plays while the
 // visitor rests there; it starts and ends on the same real still (ping-pong), so it never pops.
 // copyMobile "top": on phones the copy sits at the top, because the stop's subject is low in the frame.
-const living = (n) => ({ ...media(n), loop: `/exp/vid/loop_${n}.mp4`, loopMobile: `/exp/vid/loop_${n}-m.mp4${VM}` });
+const living = (n) => ({ ...media(n), loop: `/exp/vid/loop_${n}.mp4${VM}`, loopMobile: `/exp/vid/loop_${n}-m.mp4${VM}` });
 
 export const IMMERSIVE_NOTE = "Imagens meramente ilustrativas";
 
@@ -73,7 +73,7 @@ export const IMMERSIVE_SCENES = [
 // designed transitions (zoom + dissolve between real images); the rest are AI flights anchored on
 // both real images. Each flight carries a short narration shown mid-flight.
 const LEGS = ["alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo", "fogo_apartamento", "apartamento_planta"];
-export const IMMERSIVE_CONNECTORS = LEGS.map((l) => `/exp/vid/${l}.mp4`);
+export const IMMERSIVE_CONNECTORS = LEGS.map((l) => `/exp/vid/${l}.mp4${VM}`);
 export const IMMERSIVE_CONNECTORS_MOBILE = LEGS.map((l) => `/exp/vid/${l}-m.mp4${VM}`);
 export const IMMERSIVE_CAPTIONS = [
   "Descendo até a sua rua…",

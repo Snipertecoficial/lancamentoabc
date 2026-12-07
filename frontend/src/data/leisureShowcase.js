@@ -1,7 +1,9 @@
 // Leisure spaces for the immersive page, served from public/exp/lazer (optimized webp made from the
 // real renders: <slug>-800.webp for the grid, <slug>-1600.webp for the full-screen viewer).
 
-const item = (name, slug) => ({ name, slug, src: `/exp/lazer/${slug}-800.webp`, full: `/exp/lazer/${slug}-1600.webp` });
+// The server lets browsers keep /exp for 30 days: bump V whenever these images change.
+const V = "?v=1";
+const item = (name, slug) => ({ name, slug, src: `/exp/lazer/${slug}-800.webp${V}`, full: `/exp/lazer/${slug}-1600.webp${V}` });
 
 export const LEISURE_SHOWCASE = [
   {

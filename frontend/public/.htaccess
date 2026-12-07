@@ -19,3 +19,24 @@
   Header always set X-Robots-Tag "noindex, nofollow" env=PANEL_NOINDEX
   Header always set X-Robots-Tag "noindex, nofollow" env=REDIRECT_PANEL_NOINDEX
 </IfModule>
+
+# Browser cache. Without it every visit (a returning ad click included) downloaded the journey's
+# videos again. /static is content-hashed by the build: kept a year. /exp media carry a ?v= version in
+# their URLs (bump it in src/data when a file changes): kept 30 days. Other root files: 1 day.
+# HTML is always revalidated, so a deploy shows up on the next visit. Apache 2.2 and 2.4 directives only.
+<IfModule mod_headers.c>
+  <IfModule mod_setenvif.c>
+    SetEnvIf Request_URI "^/static/" CACHE_HASHED
+    SetEnvIf Request_URI "^/exp/" CACHE_MEDIA
+  </IfModule>
+  # One section, in order: a <FilesMatch> is merged after the file's loose directives, so the
+  # path-based values must live inside it to win over the 1-day default.
+  <FilesMatch "\.(js|css|webp|jpe?g|png|svg|ico|mp4|woff2?)$">
+    Header set Cache-Control "public, max-age=86400"
+    Header set Cache-Control "public, max-age=2592000" env=CACHE_MEDIA
+    Header set Cache-Control "public, max-age=31536000, immutable" env=CACHE_HASHED
+  </FilesMatch>
+  <FilesMatch "\.html?$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

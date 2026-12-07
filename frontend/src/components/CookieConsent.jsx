@@ -42,7 +42,7 @@ const CookieConsent = () => {
 
   return (
     // Slim bar on phones: the old card covered the hero's main button (and most visitors never answer it).
-    <div id="cookie-consent" className="fixed inset-x-0 bottom-0 z-50 bg-[#0A1A2E]/95 backdrop-blur-md border-t border-[#5B95CE]/30 px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 duration-700 md:inset-x-auto md:left-4 md:bottom-4 md:max-w-md md:rounded-2xl md:border md:p-3">
+    <div id="cookie-consent" className="fixed inset-x-0 bottom-0 z-50 bg-[#0A1A2E]/95 md:backdrop-blur-md border-t border-[#5B95CE]/30 px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 duration-700 md:inset-x-auto md:left-4 md:bottom-4 md:max-w-md md:rounded-2xl md:border md:p-3">
       <p className="flex-1 min-w-0 text-[0.7rem] text-[#F5F2ED]/80 font-sans leading-snug">
         Usamos cookies para medir nossos anúncios. Você pode aceitar ou recusar; veja a{" "}
         <a href="/privacidade" className="underline text-[#D9BB78] hover:text-white">Política de Privacidade</a>.

@@ -10,7 +10,7 @@ const ExperienceCtaBar = () => {
   return (
     <nav
       aria-label="Fale com um corretor"
-      className="fixed inset-x-0 bottom-0 z-[90] border-t border-white/10 bg-[#061224]/90 backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-[90] border-t border-white/10 bg-[#061224]/95 md:bg-[#061224]/90 md:backdrop-blur-md"
       style={{
         paddingBottom: "calc(10px + env(safe-area-inset-bottom, 0px))",
         paddingLeft: "max(12px, env(safe-area-inset-left, 0px))",

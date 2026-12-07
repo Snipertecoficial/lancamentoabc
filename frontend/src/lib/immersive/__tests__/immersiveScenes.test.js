@@ -3,7 +3,7 @@ import { IMMERSIVE_SCENES, IMMERSIVE_CONNECTORS, IMMERSIVE_CONNECTORS_MOBILE, IM
 test("cada cena para numa imagem real nos dois formatos (sem vídeo nas paradas)", () => {
   IMMERSIVE_SCENES.forEach((s) => {
     expect(s.id).toMatch(/^exp-[a-z]+$/);
-    expect(s.still).toMatch(/^\/exp\/img\/[a-z]+\.webp$/);
+    expect(s.still).toMatch(/^\/exp\/img\/[a-z]+\.webp(\?v=\d+)?$/);
     expect(s.stillMobile).toMatch(/^\/exp\/img\/[a-z]+-m\.webp(\?v=\d+)?$/);
     expect(s.clip).toBeUndefined();
     expect(s.title).toBeTruthy();
@@ -13,7 +13,7 @@ test("cada cena para numa imagem real nos dois formatos (sem vídeo nas paradas)
 
 test("paradas vivas: todas menos a planta têm mini vídeo em loop nos dois formatos", () => {
   IMMERSIVE_SCENES.filter((s) => s.id !== "exp-planta").forEach((s) => {
-    expect(s.loop).toMatch(/^\/exp\/vid\/loop_[a-z]+\.mp4$/);
+    expect(s.loop).toMatch(/^\/exp\/vid\/loop_[a-z]+\.mp4(\?v=\d+)?$/);
     expect(s.loopMobile).toMatch(/^\/exp\/vid\/loop_[a-z]+-m\.mp4(\?v=\d+)?$/);
   });
   expect(IMMERSIVE_SCENES.find((s) => s.id === "exp-planta").loop).toBeUndefined();

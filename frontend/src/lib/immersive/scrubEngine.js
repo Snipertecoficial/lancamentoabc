@@ -128,6 +128,13 @@ export function mountScrollWorld(container, config) {
 
   // ---- math ----
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  // DOM writes only when the value changes. read() runs on every scroll frame over ~50 nodes; most are
+  // off screen and unchanged, and each needless write costs a style pass on phones and a mutation the
+  // session recorder (Clarity) has to serialize and upload.
+  const setS = (n, prop, v) => { v = String(v); const k = "_sw" + prop; if (n[k] !== v) { n[k] = v; n.style[prop] = v; } };
+  const setA = (n, name, v) => { if (n.getAttribute(name) !== v) n.setAttribute(name, v); };
+  const setC = (n, cls, on) => { if (n.classList.contains(cls) !== on) n.classList.toggle(cls, on); };
+  const r3 = (x) => Math.round(x * 1000) / 1000;
   const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
   const lingerEase = (x, L) => { L = clamp(L); const c = x - 0.5; return (1 - L) * x + L * (4 * c * c * c + 0.5); };
   let vh = window.innerHeight, top = 0, totalW = 0, activeIndex = -1, ticking = false, alive = true;
@@ -230,28 +237,34 @@ export function mountScrollWorld(container, config) {
     const fade = CROSSFADE * vh;
     const flightEnd = totalW * vh;
     const past = clamp((y - flightEnd) / (0.6 * vh));
-    container.classList.toggle("sw-past", past >= 1);
-    fixedLayers.forEach((n) => { n.style.opacity = String(1 - past); });
+    setC(container, "sw-past", past >= 1);
+    fixedLayers.forEach((n) => setS(n, "opacity", r3(1 - past)));
 
     let ci = 0;
     for (let i = 0; i < NSEG; i++) if (y >= SEGMENTS[i].start) ci = i;
     for (let i = 0; i < NSEG; i++) {
       const s = SEGMENTS[i];
-      if (y > s.start - 1.6 * vh && y < s.end + 1.6 * vh) { loadClip(s); if (s.kind === "dive") loadLoop(s); }
+      // Flights download first; a stop's ambient loop only once the visitor is close to it, so on a
+      // phone connection the loops never compete with the next flight.
+      if (y > s.start - 1.6 * vh && y < s.end + 1.6 * vh) loadClip(s);
+      if (s.kind === "dive" && y > s.start - 0.8 * vh && y < s.end + 0.8 * vh) loadLoop(s);
       const local = clamp((y - s.start) / (s.end - s.start), 0, 1);
       s.target = s.linger ? lingerEase(local, s.linger) : local;
       let outside = 0;
       if (y < s.start) outside = s.start - y; else if (y > s.end) outside = y - s.end;
       // The last segment stays up after the flight ends, so the page below slides over it.
-      const op = i === NSEG - 1 && y > s.end ? 1 : smooth(1 - outside / fade);
-      s.el.style.opacity = op; s.visible = op > 0.001 && past < 1;
-      s.el.style.zIndex = i === ci ? "120" : String(100 + Math.round(op * 10));
+      const op = i === NSEG - 1 && y > s.end ? 1 : r3(smooth(1 - outside / fade));
+      s.visible = op > 0.001 && past < 1;
+      setS(s.el, "opacity", op);
+      // An invisible scene leaves the compositor entirely (a phone GPU no longer blends ~15 full-screen layers).
+      setS(s.el, "visibility", op > 0.001 ? "visible" : "hidden");
+      setS(s.el, "zIndex", i === ci ? 120 : 100 + Math.round(op * 10));
       if (s.loop) setLoop(s, i === ci && local > 0.12 && local < 0.88 && past < 1);
-      if (!s.hasClip || !s.ready) {
+      if ((!s.hasClip || !s.ready) && op > 0.001) {
         // A stop without video "breathes" on its real still and returns to scale 1 at both ends,
         // so it meets the flights' first and last frames (the same image) without a jump.
         const sc = reduce || s.kind === "conn" || s.loopReady ? 1 : 1 + 0.035 * Math.sin(Math.PI * local);
-        s.img.style.transform = `scale(${sc.toFixed(4)})`;
+        setS(s.img, "transform", `scale(${sc.toFixed(4)})`);
       }
     }
 
@@ -264,11 +277,12 @@ export function mountScrollWorld(container, config) {
       else if (i === N - 1) cop = before ? 0 : smooth(pr / 0.4);
       else cop = before || after ? 0 : smooth(1 - Math.abs(pr - 0.5) / 0.5);
       const c = copies[i];
-      c.style.opacity = cop; shades[i].style.opacity = cop;
-      if (cop > 0.35) c.classList.add("is-in"); else if (cop < 0.05) c.classList.remove("is-in");
-      c.style.transform = reduce ? "" : `translateY(${((0.5 - pr) * 3).toFixed(2)}vh)`;
-      c.style.pointerEvents = cop > 0.5 && past < 0.5 ? "auto" : "none";
-      c.setAttribute("aria-hidden", cop > 0.5 ? "false" : "true");
+      cop = r3(cop);
+      setS(c, "opacity", cop); setS(shades[i], "opacity", cop);
+      if (cop > 0.35) setC(c, "is-in", true); else if (cop < 0.05) setC(c, "is-in", false);
+      if (cop > 0) setS(c, "transform", reduce ? "" : `translateY(${((0.5 - pr) * 3).toFixed(2)}vh)`);
+      setS(c, "pointerEvents", cop > 0.5 && past < 0.5 ? "auto" : "none");
+      setA(c, "aria-hidden", cop > 0.5 ? "false" : "true");
     }
 
     for (let i = 0; i < NSEG; i++) {
@@ -277,7 +291,7 @@ export function mountScrollWorld(container, config) {
       const seg = SEGMENTS[i];
       const pr = clamp((y - seg.start) / (seg.end - seg.start), 0, 1);
       const inside = y >= seg.start && y <= seg.end;
-      cap.style.opacity = inside ? String(smooth(1 - Math.abs(pr - 0.5) / 0.38)) : "0";
+      setS(cap, "opacity", inside ? r3(smooth(1 - Math.abs(pr - 0.5) / 0.38)) : 0);
     }
 
     const cur = SEGMENTS[ci];
@@ -292,14 +306,14 @@ export function mountScrollWorld(container, config) {
       // The side menu names the stop just reached for a moment: it reads as "you are here".
       if (!first) { route.classList.add("is-flash"); clearTimeout(flashTimer); flashTimer = setTimeout(() => route.classList.remove("is-flash"), 2200); }
     }
-    hint.style.opacity = String(clamp(1 - y / (0.5 * vh)) * (1 - past));
+    setS(hint, "opacity", r3(clamp(1 - y / (0.5 * vh)) * (1 - past)));
     const lastSeg = SECTIONS[N - 1]._seg;
-    const nx = smooth(((y - lastSeg.start) / (lastSeg.end - lastSeg.start) - 0.15) / 0.3) * (1 - past);
-    next.style.opacity = String(nx);
-    next.style.pointerEvents = nx > 0.5 ? "auto" : "none";
-    next.tabIndex = nx > 0.5 ? 0 : -1;
+    const nx = r3(smooth(((y - lastSeg.start) / (lastSeg.end - lastSeg.start) - 0.15) / 0.3) * (1 - past));
+    setS(next, "opacity", nx);
+    setS(next, "pointerEvents", nx > 0.5 ? "auto" : "none");
+    setA(next, "tabindex", nx > 0.5 ? "0" : "-1");
     // Someone who stops scrolling mid-journey gets a nudge: the next stop lights up in the side menu.
-    route.classList.remove("is-nudge");
+    setC(route, "is-nudge", false);
     clearTimeout(nudgeTimer);
     if (past < 1 && activeIndex < N - 1) {
       nudgeTimer = setTimeout(() => {
@@ -476,6 +490,17 @@ function injectCSS() {
     .sw-next{bottom:calc(88px + env(safe-area-inset-bottom,0px));font-size:.72rem;padding:10px 16px;}
   }
   @media (hover:none) and (pointer:coarse){ .sw-route__dot{width:26px;height:26px;} .sw-btn{padding:14px 22px;} }
+  /* Phones: no glass blur over the moving video (the GPU would re-blur it on every frame); denser
+     fills keep the same legibility. */
+  @media (max-width:860px),(hover:none) and (pointer:coarse){
+    .sw-root *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+    .sw-route{background:color-mix(in srgb,var(--sw-bg) 80%,transparent);}
+    .sw-hint{background:color-mix(in srgb,var(--sw-bg) 84%,transparent);}
+    .sw-next{background:color-mix(in srgb,var(--sw-bg) 88%,transparent);}
+    .sw-route__label{background:color-mix(in srgb,var(--sw-bg) 90%,transparent);}
+    .sw-copy__tags li{background:color-mix(in srgb,var(--sw-bg) 75%,transparent);}
+    .sw-btn--ghost{background:color-mix(in srgb,var(--sw-bg) 70%,transparent);}
+  }
   @media (prefers-reduced-motion:reduce){ .sw-hint i::after,.sw-hint__swipe::before,.sw-hint__swipe::after,.sw-next i,.sw-route__dot i{animation:none!important;} .sw-w,.sw-copy__eyebrow,.sw-copy__body,.sw-copy__cta{transition:none;transform:none!important;} }
   `;
   // Unlayered on purpose: the site's Tailwind preflight is unlayered too, and a layered sheet would
