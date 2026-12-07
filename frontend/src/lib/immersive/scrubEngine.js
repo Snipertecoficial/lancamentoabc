@@ -14,6 +14,7 @@
      diveScroll, connScroll, crossfade, hint, hintMobile,
      nextHint,                 // after the last stop: "keep scrolling" button that jumps to the page below
      lite,                     // true = never load video: real stills cross-dissolve on scroll
+     snap,                     // false = free scroll; default: a gesture ends settled on a stop (snap.js)
      onSection(index),         // the scene in view changed
      onCta(index, which),      // a scene button was pressed ("primary" | "secondary")
      onSlow(),                 // video seeking is too slow on this device (called once)
@@ -22,6 +23,7 @@
    stage (give that content position:relative and a z-index above 60), and the fixed layers
    hide once the flight is over. */
 import { isSlowSeeking } from "./liteMode";
+import { snapTarget } from "./snap";
 
 export function mountScrollWorld(container, config) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -139,6 +141,10 @@ export function mountScrollWorld(container, config) {
   const lingerEase = (x, L) => { L = clamp(L); const c = x - 0.5; return (1 - L) * x + L * (4 * c * c * c + 0.5); };
   let vh = window.innerHeight, top = 0, totalW = 0, activeIndex = -1, ticking = false, alive = true;
   let flashTimer = 0, nudgeTimer = 0;
+  const SNAP = config.snap !== false;
+  const HAS_SCROLLEND = "onscrollend" in window;
+  let STOPS = [], glideRaf = 0, settleTimer = 0, touching = false, gestureFrom = null, gestureDir = 0;
+  let lastY = (window.scrollY || window.pageYOffset);
   const NUDGE_MS = 3500;
   let laidOutW = window.innerWidth;
   const objectUrls = [];
@@ -151,13 +157,61 @@ export function mountScrollWorld(container, config) {
     let off = 0;
     SEGMENTS.forEach((s) => { s.start = off * vh; off += s.w; s.end = off * vh; });
     totalW = off;
+    STOPS = SECTIONS.map((_, i) => stopY(i));
+    lastY = (window.scrollY || window.pageYOffset) - top;
     track.style.height = (totalW * vh + vh) + "px";
     read();
   }
 
-  function jumpTo(i) {
+  function jumpTo(i) { glide(top + stopY(i)); }
+
+  // ---- settle on a stop ----
+  // Where a stop's copy is fully in view: the hero at the very top, the last stop once its copy and
+  // the "keep scrolling" button are up, the others at their middle.
+  function stopY(i) {
     const seg = SECTIONS[i]._seg;
-    window.scrollTo({ top: top + seg.start + (seg.end - seg.start) * 0.5, behavior: reduce ? "auto" : "smooth" });
+    const f = i === 0 ? 0 : i === N - 1 ? 0.55 : 0.5;
+    return seg.start + (seg.end - seg.start) * f;
+  }
+  // The journey flies itself to the stop (the flight video plays on the way), eased, at a pace set by
+  // the distance. Any touch, wheel or key cancels it at once: the visitor always keeps control.
+  function glide(to) {
+    cancelGlide();
+    const from = window.scrollY || window.pageYOffset;
+    const dist = to - from;
+    if (Math.abs(dist) < 1) return;
+    if (reduce) { window.scrollTo(0, to); return; }
+    const dur = clamp(450 + 520 * Math.abs(dist) / vh, 500, 1700);
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = clamp((now - t0) / dur);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      window.scrollTo(0, from + dist * e);
+      glideRaf = p < 1 ? requestAnimationFrame(step) : 0;
+    };
+    glideRaf = requestAnimationFrame(step);
+  }
+  function cancelGlide() { if (glideRaf) { cancelAnimationFrame(glideRaf); glideRaf = 0; } }
+  function settle() {
+    clearTimeout(settleTimer);
+    if (!alive || !SNAP || touching || glideRaf) return;
+    const y = (window.scrollY || window.pageYOffset) - top;
+    const moved = gestureFrom == null ? 0 : y - gestureFrom;
+    const dir = gestureDir;
+    gestureFrom = null; gestureDir = 0;
+    const t = snapTarget({ points: STOPS, y, dir, moved, tol: 0.02 * vh, minMove: 0.08 * vh, freeAbove: totalW * vh });
+    if (t != null) glide(top + t);
+  }
+  function armSettle() { clearTimeout(settleTimer); settleTimer = setTimeout(settle, HAS_SCROLLEND ? 450 : 180); }
+  function trackGesture() {
+    const y = (window.scrollY || window.pageYOffset) - top;
+    if (!SNAP || glideRaf) { lastY = y; return; }
+    if (gestureFrom == null) gestureFrom = lastY;
+    if (y !== lastY) gestureDir = y > lastY ? 1 : -1;
+    lastY = y;
+    // scrollend says when the momentum is over; a quiet period backs it up (every scroll event pushes
+    // it back, so it never fires mid-momentum), and is all older browsers get.
+    armSettle();
   }
 
   function reportSlow() {
@@ -275,7 +329,8 @@ export function mountScrollWorld(container, config) {
       let cop;
       if (i === 0) cop = after ? 0 : smooth(1 - pr / 0.62);
       else if (i === N - 1) cop = before ? 0 : smooth(pr / 0.4);
-      else cop = before || after ? 0 : smooth(1 - Math.abs(pr - 0.5) / 0.5);
+      // Middle stops: copy fully readable from 30% to 70% of the stop, not only at its exact centre.
+      else cop = before || after ? 0 : smooth((0.5 - Math.abs(pr - 0.5)) / 0.2);
       const c = copies[i];
       cop = r3(cop);
       setS(c, "opacity", cop); setS(shades[i], "opacity", cop);
@@ -351,7 +406,15 @@ export function mountScrollWorld(container, config) {
     userReady = true;
     SEGMENTS.forEach((s) => primeVideo(s.video));
   }
-  const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(read); } };
+  const onScroll = () => { trackGesture(); if (!ticking) { ticking = true; requestAnimationFrame(read); } };
+  const onScrollEnd = () => { clearTimeout(settleTimer); settleTimer = setTimeout(settle, 90); };
+  const onTouchStart = () => { touching = true; cancelGlide(); clearTimeout(settleTimer); };
+  const onTouchEnd = () => {
+    touching = false;
+    clearTimeout(settleTimer);
+    if (gestureFrom != null) armSettle();
+  };
+  const onUserInput = () => cancelGlide(); // wheel, keys, mouse: the visitor takes over
   function onResize() {
     if (coarse && window.innerWidth === laidOutW) return;
     layout();
@@ -361,6 +424,13 @@ export function mountScrollWorld(container, config) {
   window.addEventListener("pointerdown", onFirstGesture, { once: true, passive: true });
   window.addEventListener("touchstart", onFirstGesture, { once: true, passive: true });
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("scrollend", onScrollEnd);
+  window.addEventListener("touchstart", onTouchStart, { passive: true });
+  window.addEventListener("touchend", onTouchEnd, { passive: true });
+  window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+  window.addEventListener("wheel", onUserInput, { passive: true });
+  window.addEventListener("keydown", onUserInput);
+  window.addEventListener("mousedown", onUserInput);
   window.addEventListener("resize", onResize);
   window.addEventListener("orientationchange", layout);
   window.addEventListener("load", layout);
@@ -375,6 +445,14 @@ export function mountScrollWorld(container, config) {
       window.removeEventListener("pointerdown", onFirstGesture);
       window.removeEventListener("touchstart", onFirstGesture);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scrollend", onScrollEnd);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("wheel", onUserInput);
+      window.removeEventListener("keydown", onUserInput);
+      window.removeEventListener("mousedown", onUserInput);
+      cancelGlide(); clearTimeout(settleTimer);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", layout);
       window.removeEventListener("load", layout);
