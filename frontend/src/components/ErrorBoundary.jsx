@@ -34,6 +34,8 @@ export default class ErrorBoundary extends React.Component {
 
   componentDidCatch(error) {
     reloadOnceForChunk(error);
+    const shell = document.getElementById("boot-shell"); // index.html's first image would cover the error screen
+    if (shell) shell.remove();
   }
 
   render() {

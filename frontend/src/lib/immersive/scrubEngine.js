@@ -84,11 +84,13 @@ export function mountScrollWorld(container, config) {
   SEGMENTS.forEach((s, k) => {
     const scene = el("div", "sw-scene"); scene.style.setProperty("--sw-accent", s.accent || "");
     const img = el("img", "sw-scene__still"); img.alt = ""; img.decoding = "async";
-    if (k > 0) img.loading = "lazy"; else img.fetchPriority = "high"; // the first still is the LCP
+    if (k === 0) img.fetchPriority = "high"; // the first still is the LCP
     const poster = isMobile() && s.stillM ? s.stillM : s.still;
-    if (poster) img.src = poster;
+    // Only the first still loads now; the rest by distance in read(), so on a phone link the next
+    // stop's still and flight are not queued behind stills of stops many screens away.
+    if (poster && k === 0) img.src = poster;
     scene.appendChild(img); stage.appendChild(scene);
-    Object.assign(s, { el: scene, img, video: null, hasClip: false, loading: false, ready: false, cur: 0, target: 0, visible: false });
+    Object.assign(s, { el: scene, img, poster, posterSet: k === 0, video: null, hasClip: false, loading: false, ready: false, cur: 0, target: 0, visible: false });
   });
 
   const copies = []; const shades = []; const dots = [];
@@ -119,6 +121,16 @@ export function mountScrollWorld(container, config) {
     const cap = el("p", "sw-caption"); cap.textContent = config.captions[seg.si];
     copylayer.appendChild(cap); return cap;
   });
+
+  // A tap on the scene itself (not on a button) flies on to the next stop, like turning a page: real
+  // visitors tapped the image expecting something to happen.
+  const onSceneTap = (e) => {
+    if (e.target.closest && e.target.closest("button, a, input, textarea, select, label, [data-sw-cta]")) return;
+    const y = (window.scrollY || window.pageYOffset) - top;
+    if (y > totalW * vh || activeIndex >= N - 1) return;
+    jumpTo(activeIndex + 1);
+  };
+  container.addEventListener("click", onSceneTap);
 
   const onCopyClick = (e) => {
     const b = e.target.closest && e.target.closest("[data-sw-cta]");
@@ -163,7 +175,7 @@ export function mountScrollWorld(container, config) {
     read();
   }
 
-  function jumpTo(i) { glide(top + stopY(i)); }
+  function jumpTo(i) { const sg = SECTIONS[i] && SECTIONS[i]._seg; if (sg) loadPoster(sg); glide(top + stopY(i)); }
 
   // ---- settle on a stop ----
   // Where a stop's copy is fully in view: the hero at the very top, the last stop once its copy and
@@ -218,6 +230,11 @@ export function mountScrollWorld(container, config) {
     if (slowReported) return;
     slowReported = true;
     if (config.onSlow) config.onSlow();
+  }
+
+  function loadPoster(s) {
+    if (s.posterSet || !s.poster) return;
+    s.posterSet = true; s.img.src = s.poster;
   }
 
   function loadClip(s) {
@@ -300,6 +317,7 @@ export function mountScrollWorld(container, config) {
       const s = SEGMENTS[i];
       // Flights download first; a stop's ambient loop only once the visitor is close to it, so on a
       // phone connection the loops never compete with the next flight.
+      if (y > s.start - 2.2 * vh) loadPoster(s); // a little ahead of its flight clip (1.6)
       if (y > s.start - 1.6 * vh && y < s.end + 1.6 * vh) loadClip(s);
       if (s.kind === "dive" && y > s.start - 0.8 * vh && y < s.end + 0.8 * vh) loadLoop(s);
       const local = clamp((y - s.start) / (s.end - s.start), 0, 1);
@@ -457,6 +475,7 @@ export function mountScrollWorld(container, config) {
       window.removeEventListener("orientationchange", layout);
       window.removeEventListener("load", layout);
       copylayer.removeEventListener("click", onCopyClick);
+      container.removeEventListener("click", onSceneTap);
       SEGMENTS.forEach((s) => { clearTimeout(s.loopPause); if (s.loopEl) { try { s.loopEl.pause(); } catch (e) { /* ignore */ } } });
       SEGMENTS.forEach((s) => { if (s.video) { try { s.video.pause(); s.video.removeAttribute("src"); s.video.load(); } catch (e) { /* ignore */ } } });
       objectUrls.forEach((u) => URL.revokeObjectURL(u));
@@ -528,6 +547,7 @@ function injectCSS() {
   .sw-route.is-nudge .sw-route__dot.is-active .sw-route__label{opacity:0;}
   .sw-route.is-nudge .sw-route__dot.is-next .sw-route__label{opacity:1;}
   .sw-route.is-nudge .sw-route__dot.is-next .sw-route__label em{display:inline;}
+  .sw-route.is-nudge .sw-route__dot.is-next .sw-route__label{pointer-events:auto;cursor:pointer;}
   .sw-route.is-nudge .sw-route__dot.is-next i{background:var(--sw-ink);animation:sw-pulse 1.3s ease-in-out infinite;}
   @keyframes sw-pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--sw-ink) 60%,transparent);}50%{box-shadow:0 0 0 7px transparent;transform:scale(1.35);}}
   .sw-next{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:45;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:11px 18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--sw-ink) 28%,transparent);background:color-mix(in srgb,var(--sw-bg) 72%,transparent);backdrop-filter:blur(8px);color:var(--sw-ink);font:600 .78rem var(--sw-font-body);letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;cursor:pointer;opacity:0;pointer-events:none;}

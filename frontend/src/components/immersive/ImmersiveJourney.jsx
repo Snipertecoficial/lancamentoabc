@@ -59,6 +59,15 @@ const ImmersiveJourney = () => {
       onCta,
       onSlow: () => setLite(true),
     });
+    // index.html painted the first image before any script ran (#boot-shell); the journey now sits on
+    // top of it with the same image, so drop the shell once that image is up.
+    const shell = document.getElementById("boot-shell");
+    if (shell) {
+      const first = host.current.querySelector(".sw-scene__still");
+      const drop = () => { shell.style.opacity = "0"; setTimeout(() => shell.remove(), 450); };
+      if (first && !first.complete) { first.addEventListener("load", drop, { once: true }); first.addEventListener("error", drop, { once: true }); }
+      else drop();
+    }
     const onHide = () => { if (document.visibilityState === "hidden") leave(Date.now()); };
     document.addEventListener("visibilitychange", onHide);
     return () => {
@@ -68,7 +77,9 @@ const ImmersiveJourney = () => {
     };
   }, [lite]);
 
-  return <div ref={host} data-testid="immersive-journey" aria-label="Passeio pelo empreendimento" />;
+  // The engine builds its ~16-screen track after the first render; until then the min-height keeps the
+  // sections below far enough down that their lazy images do not start loading at the top.
+  return <div ref={host} data-testid="immersive-journey" aria-label="Passeio pelo empreendimento" style={{ minHeight: "400vh" }} />;
 };
 
 export default ImmersiveJourney;

@@ -131,7 +131,15 @@
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+        <!-- Not render-blocking: on a weak 4G the font CSS used to hold the first paint back; text shows in
+             the fallback face and swaps when the fonts arrive. -->
+        <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+        <noscript><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
+
+        <!-- Boot shell: the journey's first image painted straight from the HTML, before any script runs
+             (on a weak 4G the page stayed blank navy for ~4.5 s). ImmersiveJourney removes it once the
+             journey has mounted over it; other routes drop it at once. -->
+        <style>#boot-shell{position:fixed;inset:0;z-index:5;background:#0A1930;transition:opacity .4s}#boot-shell img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 45%}</style>
 
         <!-- Error handler -->
         <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
@@ -143,6 +151,8 @@
         <!-- End Google Tag Manager (noscript) -->
 
         <noscript>You need to enable JavaScript to run this app.</noscript>
+        <div id="boot-shell" aria-hidden="true"><picture><source media="(min-width: 861px) and (pointer: fine)" srcset="/exp/img/alta.webp?v=2" /><img src="/exp/img/alta-m.webp?v=2" alt="" fetchpriority="high" decoding="async" /></picture></div>
+        <script>if(!/^\/(experiencia\/?)?$/.test(location.pathname)){var bs=document.getElementById("boot-shell");if(bs)bs.parentNode.removeChild(bs);}</script>
         <div id="root"></div>
 
         <!-- Schema.org: RealEstateListing -->

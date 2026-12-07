@@ -34,7 +34,7 @@ const ExperiencePage = () => {
           </div>
         </main>
         <ExperienceCtaBar />
-        <CookieConsent />
+        <CookieConsent placement="top" />
       </div>
     </LeadCaptureProvider>
   );

@@ -7,6 +7,7 @@ ComfyUI flight frames.
   python tools/immersive/build_media.py loops     # living-stop ambient loops (ping-pong) from ComfyUI frames
   python tools/immersive/build_media.py reframe   # ONCE after flights: pans on phone legs touching REFRAMED stops
   python tools/immersive/build_media.py lazer     # leisure gallery webp (800 + 1600 wide)
+  python tools/immersive/build_media.py lighten   # ONCE, last: phone flights to every other frame, crf 30 (~1/3 the bytes)
   python tools/immersive/build_media.py report    # sizes against the 15 MB (phone) / 40 MB (desktop) budget
 
 Stop images and the flights' first/last frames are the same crops, so seams line up.
@@ -228,6 +229,29 @@ def loops():
             print("loop", os.path.basename(out))
 
 
+def lighten():
+    """Phone flights for real 4G: keep every other frame (first and last kept, so seams still match) and
+    re-encode at crf 30, gop 10. An auto-glide shows ~50 display frames per flight, so 60 frames lose
+    nothing on screen; the lab measured the old 2.2 MB clips arriving after the visitor had already
+    flown past them on a weak 4G. Run once, after any other step that writes the phone clips, then bump
+    VC in src/data/immersiveScenes.js."""
+    for f in sorted(os.listdir(VID)):
+        if not f.endswith("-m.mp4") or f.startswith("loop_"):
+            continue
+        src = os.path.join(VID, f)
+        n = int(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+                                         "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", src]).strip())
+        tmp = src + ".tmp.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src,
+                        "-vf", rf"select='eq(mod(n\,2)\,0)+eq(n\,{n - 1})',setpts=N/24/TB", "-fps_mode", "cfr", "-r", "24",
+                        "-c:v", "libx264", "-preset", "slower", "-profile:v", "high", "-pix_fmt", "yuv420p",
+                        "-crf", "30", "-g", "10", "-keyint_min", "10", "-sc_threshold", "0", "-bf", "0",
+                        "-movflags", "+faststart", "-an", tmp], check=True)
+        before = os.path.getsize(src)
+        os.replace(tmp, src)
+        print(f"lighten {f}: {n} frames, {before / 2**20:.2f} -> {os.path.getsize(src) / 2**20:.2f} MB")
+
+
 def report():
     def total(suffix_m):
         files = [f for f in os.listdir(VID) if f.endswith(".mp4") and f.endswith("-m.mp4") == suffix_m]
@@ -241,4 +265,4 @@ def report():
 
 if __name__ == "__main__":
     {"anchors": anchors, "designed": designed, "flights": flights, "lazer": lazer, "loops": loops, "reframe": reframe,
-     "report": report}[sys.argv[1]]()
+     "lighten": lighten, "report": report}[sys.argv[1]]()

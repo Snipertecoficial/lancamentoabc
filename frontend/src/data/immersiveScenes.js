@@ -74,7 +74,10 @@ export const IMMERSIVE_SCENES = [
 // both real images. Each flight carries a short narration shown mid-flight.
 const LEGS = ["alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo", "fogo_apartamento", "apartamento_planta"];
 export const IMMERSIVE_CONNECTORS = LEGS.map((l) => `/exp/vid/${l}.mp4${VM}`);
-export const IMMERSIVE_CONNECTORS_MOBILE = LEGS.map((l) => `/exp/vid/${l}-m.mp4${VM}`);
+// Phone flights have their own version: re-encoded lighter (build_media.py lighten) without touching
+// the stills, so the stills stay cached.
+const VC = "?v=3";
+export const IMMERSIVE_CONNECTORS_MOBILE = LEGS.map((l) => `/exp/vid/${l}-m.mp4${VC}`);
 export const IMMERSIVE_CAPTIONS = [
   "Descendo até a sua rua…",
   "Subindo para o deck de lazer…",
