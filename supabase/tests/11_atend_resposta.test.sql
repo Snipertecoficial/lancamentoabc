@@ -19,7 +19,7 @@ declare
   ts timestamptz; ts2 timestamptz; ent jsonb;
 begin
   begin
-    out := out || extensions.plan(64);
+    out := out || extensions.plan(69);
 
     insert into public.atend_corretores(id, nome, whatsapp_e164, ordem) values
       (ca, 'Corretor A11', pa, 1), (cb, 'Corretor B11', pb, 2), (cc, 'Corretor C11', pc, 3);
@@ -33,6 +33,7 @@ begin
     r := public.atend_iniciar_distribuicao(at1);
     conv1 := (r->>'convite_id')::uuid;
     out := out || extensions.is((r->>'corretor_id')::uuid, ca, 'preparo: convite 1 vai para A');
+    update public.atend_atendimentos set prioritario = true where id = at1;   -- M7: lead marcado prioritario antes do aceite
 
     r := public.atend_responder_convite(conv1, pa, 'aceitar', 'wamid.T11-1');
     out := out || extensions.is(r->>'resultado', 'aceito', 'aceitar: resultado aceito');
@@ -41,6 +42,7 @@ begin
     out := out || extensions.is(s, 'aceito', 'aceitar: atendimento em status aceito');
     out := out || extensions.is((select corretor_id from public.atend_atendimentos where id = at1), ca, 'aceitar: atendimento com dono A');
     out := out || extensions.is((select aceito_em from public.atend_atendimentos where id = at1), now(), 'aceitar: aceito_em gravado');
+    out := out || extensions.is((select prioritario from public.atend_atendimentos where id = at1), false, 'aceitar pela roleta: prioritario volta a false');
     out := out || extensions.is((select resultado from public.atend_convites where id = conv1), 'aceitou', 'aceitar: convite resultado aceitou');
     out := out || extensions.is((select respondido_em from public.atend_convites where id = conv1), now(), 'aceitar: convite respondido_em gravado');
     out := out || extensions.is((select wa_message_id from public.atend_convites where id = conv1), 'wamid.T11-1', 'aceitar: wa_message_id gravado no convite');
@@ -71,11 +73,16 @@ begin
     -- webhook repetido
     r := public.atend_responder_convite(conv1, pa, 'aceitar', 'wamid.T11-1');
     out := out || extensions.is(r->>'resultado', 'ja_respondido', 'repeticao (mesmo wamid): ja_respondido');
-    out := out || extensions.ok(not (r ? 'entrega'), 'repeticao: sem entrega');
+    out := out || extensions.is(r -> 'entrega', ent, 'repeticao do aceite pelo mesmo corretor: devolve a mesma entrega (replay)');
     r := public.atend_responder_convite(conv1, pa, 'aceitar', 'wamid.T11-OUTRO');
     out := out || extensions.is(r->>'resultado', 'ja_respondido', 'repeticao (outro wamid, convite ja respondido): ja_respondido');
+    out := out || extensions.is(r -> 'entrega', ent, 'repeticao com outro wamid do mesmo corretor: mesma entrega');
+    r := public.atend_responder_convite(conv1, pb, 'aceitar', 'wamid.T11-OUTRO2');
+    out := out || extensions.is(r->>'resultado', 'nao_e_seu', 'outro corretor (B) no convite ja aceito por A: nao_e_seu');
+    out := out || extensions.ok(not (r ? 'entrega'), 'outro corretor: sem entrega');
     r := public.atend_responder_convite(conv1, pa, 'recusar', 'wamid.T11-3');
     out := out || extensions.is(r->>'resultado', 'ja_respondido', 'recusar convite ja aceito: ja_respondido');
+    out := out || extensions.ok(not (r ? 'entrega'), 'recusar convite ja aceito: sem entrega');
     out := out || extensions.is((select count(*)::int from public.atend_comprovacoes where atendimento_id = at1), 1, 'repeticao: ainda 1 comprovacao');
     out := out || extensions.is((select count(*)::int from public.atend_eventos where atendimento_id = at1 and tipo = 'convite_aceito'), 1, 'repeticao: ainda 1 evento convite_aceito');
     out := out || extensions.is((select count(*)::int from public.atend_ocorrencias where atendimento_id = at1), 0, 'repeticao: nenhuma ocorrencia');

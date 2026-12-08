@@ -15,11 +15,13 @@ declare
   s_a bigint; s1 bigint; s2 bigint; s3 bigint; s4 bigint; s5 bigint; s6 bigint; s7 bigint; s8 bigint; s9 bigint; s10 bigint;
   r jsonb; ids bigint[]; ev text;
   v_url uuid;
+  c1 uuid := '00000000-0000-0000-0000-0000000014a1';
+  at1 uuid; conv uuid; s11 bigint; s12 bigint; s13 bigint; s14 bigint; s15 bigint; s16 bigint;
 begin
   begin
-    out := out || extensions.plan(61);
+    out := out || extensions.plan(74);
 
-    update public.atend_config set gestores_whatsapp = array[pg], saida_parada_s = 120;
+    update public.atend_config set gestores_whatsapp = array[pg], saida_parada_s = 120, horario_operacao = null;
 
     -- ===== extensao, funcoes, gatilho e permissoes =====
     out := out || extensions.is((select count(*)::int from pg_extension where extname = 'pg_net'), 1, 'pg_net instalado');
@@ -132,17 +134,17 @@ begin
     out := out || extensions.is(ids, array[s2], 'pegar(1) de novo: nao devolve a mesma linha');
 
     -- ===== atend_saida_marcar: falhas =====
-    perform public.atend_saida_marcar(s1, false, 'erro-provedor ' || repeat('x', 600), null);
+    perform public.atend_saida_marcar(s1, 1, false, 'erro-provedor ' || repeat('x', 600), null);
     out := out || extensions.is((select estado || '/' || tentativas || '/' || length(erro) || '/' || (enviado_em is null)::text
         from public.atend_saida where id = s1), 'pendente/1/500/true', 'falha 1: volta a pendente, erro cortado em 500');
     select array_agg(id) into ids from public.atend_saida_pegar(1);
     out := out || extensions.is(ids, array[s1], 'falha 1: a linha volta a ser pega');
-    perform public.atend_saida_marcar(s1, false, 'erro-provedor 2', null);
+    perform public.atend_saida_marcar(s1, 2, false, 'erro-provedor 2', null);
     out := out || extensions.is((select estado || '/' || tentativas from public.atend_saida where id = s1), 'pendente/2', 'falha 2: pendente');
     select coalesce(max(id), 0) into e0 from public.atend_eventos;
     select max(id) into s0 from public.atend_saida;
     select array_agg(id) into ids from public.atend_saida_pegar(1);
-    perform public.atend_saida_marcar(s1, false, 'erro-provedor 3', null);
+    perform public.atend_saida_marcar(s1, 3, false, 'erro-provedor 3', null);
     out := out || extensions.is((select estado || '/' || tentativas || '/' || erro from public.atend_saida where id = s1),
       'falhou/3/erro-provedor 3', 'falha 3: falhou, erro so na linha');
     out := out || extensions.is((select dados from public.atend_eventos where id > e0 and tipo = 'saida_falhou'),
@@ -151,8 +153,8 @@ begin
       'falha 3: 1 alerta_gestor');
     out := out || extensions.is((select destino || ' ' || parametros::text || ' ' || estado from public.atend_saida where id > s0 and template = 'alerta_gestor'),
       pg || ' ' || jsonb_build_object('tipo', 'saida_falhou', 'saida_id', s1)::text || ' pendente', 'alerta_gestor para o gestor, so ids e enums');
-    perform public.atend_saida_marcar(s1, false, 'erro-provedor 4', null);
-    perform public.atend_saida_marcar(s1, true, null, 'wamid.T14-tarde');
+    perform public.atend_saida_marcar(s1, 3, false, 'erro-provedor 4', null);
+    perform public.atend_saida_marcar(s1, 3, true, null, 'wamid.T14-tarde');
     out := out || extensions.is((select estado || '/' || tentativas || '/' || erro from public.atend_saida where id = s1),
       'falhou/3/erro-provedor 3', 'marcar repetido em linha falhou: nada muda');
     out := out || extensions.is((select count(*)::int from public.atend_saida where id > s0 and template = 'alerta_gestor'), 1,
@@ -165,7 +167,7 @@ begin
     select coalesce(max(id), 0) into e0 from public.atend_eventos;
     select array_agg(id) into ids from public.atend_saida_pegar(1);
     out := out || extensions.is(ids, array[s3], 'preparo: alerta_gestor pego (3a tentativa)');
-    perform public.atend_saida_marcar(s3, false, 'erro-provedor', null);
+    perform public.atend_saida_marcar(s3, 3, false, 'erro-provedor', null);
     out := out || extensions.is((select estado from public.atend_saida where id = s3), 'falhou', 'alerta_gestor na 3a falha: falhou');
     out := out || extensions.is((select dados from public.atend_eventos where id > e0 and tipo = 'saida_falhou'),
       jsonb_build_object('saida_id', s3, 'template', 'alerta_gestor', 'tentativas', 3), 'alerta_gestor falhou: evento registrado');
@@ -173,22 +175,48 @@ begin
 
     -- ===== atend_saida_marcar: sucesso =====
     select coalesce(max(id), 0) into e0 from public.atend_eventos;
-    perform public.atend_saida_marcar(s2, true, null, 'wamid.T14-ok');
+    perform public.atend_saida_marcar(s2, 1, true, null, 'wamid.T14-ok');
     out := out || extensions.is((select estado || '/' || (enviado_em = now())::text || '/' || tentativas from public.atend_saida where id = s2),
       'enviada/true/1', 'sucesso: enviada com enviado_em');
     out := out || extensions.is((select dados from public.atend_eventos where id > e0 and tipo = 'saida_enviada'),
       jsonb_build_object('saida_id', s2, 'wa_message_id', 'wamid.T14-ok'), 'sucesso: evento saida_enviada com o wa_message_id');
-    perform public.atend_saida_marcar(s2, true, null, 'wamid.T14-ok');
-    perform public.atend_saida_marcar(s2, false, 'erro-provedor', null);
+    perform public.atend_saida_marcar(s2, 1, true, null, 'wamid.T14-ok');
+    perform public.atend_saida_marcar(s2, 1, false, 'erro-provedor', null);
     out := out || extensions.is((select estado || '/' || tentativas || '/' || (erro is null)::text from public.atend_saida where id = s2),
       'enviada/1/true', 'marcar repetido em linha enviada: nada muda');
-    out := out || extensions.is((select count(*)::int from public.atend_eventos where id > e0), 1, 'marcar repetido: nenhum evento novo');
-    begin
-      perform public.atend_saida_marcar(s2, null, null, null);
-      out := out || extensions.fail('p_ok nulo deveria falhar');
-    exception when invalid_parameter_value then
-      out := out || extensions.pass('p_ok nulo: erro 22023');
-    end;
+    out := out || extensions.is((select string_agg(tipo || ' ' || dados::text, ', ' order by id) from public.atend_eventos where id > e0),
+      'saida_enviada ' || jsonb_build_object('saida_id', s2, 'wa_message_id', 'wamid.T14-ok')::text
+        || ', saida_marcar_ignorado ' || jsonb_build_object('saida_id', s2, 'tentativa', 1, 'estado', 'enviada')::text
+        || ', saida_marcar_ignorado ' || jsonb_build_object('saida_id', s2, 'tentativa', 1, 'estado', 'enviada')::text,
+      'marcar repetido: so eventos saida_marcar_ignorado (ids e enums)');
+    out := out || extensions.throws_ok(format('select public.atend_saida_marcar(%s, 1, null, null, null)', s2), '22023', null,
+      'p_ok nulo: erro 22023');
+    out := out || extensions.throws_ok(format('select public.atend_saida_marcar(%s, null, true, null, null)', s2), '22023', null,
+      'p_tentativa nula: erro 22023');
+    out := out || extensions.is(to_regprocedure('public.atend_saida_marcar(bigint, boolean, text, text)') is null, true,
+      'assinatura antiga do marcar (sem tentativa) nao existe mais');
+
+    -- ===== F10: token de posse =====
+    -- linha pendente (nunca pega): marcar(true) nao a suprime
+    insert into public.atend_saida (destino, template) values ('+5511900014031', 'aviso_corretor') returning id into s11;
+    perform public.atend_saida_marcar(s11, 0, true, null, 'wamid.T14-fantasma');
+    out := out || extensions.is((select estado || '/' || tentativas from public.atend_saida where id = s11), 'pendente/0',
+      'marcar(true) em linha pendente: no-op (a linha continua na fila)');
+    -- linha enviando com outra tentativa: marcar com a tentativa velha e ignorado
+    update public.atend_saida set estado = 'enviando', tentativas = 2, enviado_em = now() where id = s11;
+    select coalesce(max(id), 0) into e0 from public.atend_eventos;
+    perform public.atend_saida_marcar(s11, 1, true, null, 'wamid.T14-velho');
+    out := out || extensions.is((select estado from public.atend_saida where id = s11), 'enviando', 'marcar com tentativa velha: linha segue enviando');
+    out := out || extensions.is((select dados from public.atend_eventos where id > e0 and tipo = 'saida_marcar_ignorado'),
+      jsonb_build_object('saida_id', s11, 'tentativa', 1, 'estado', 'enviando'), 'marcar com tentativa velha: evento saida_marcar_ignorado so com ids');
+    -- M4: erro do provedor com telefone: digitos mascarados antes de gravar
+    perform public.atend_saida_marcar(s11, 2, false, 'numero +5511987654321 invalido', null);
+    out := out || extensions.is((select estado || '/' || erro from public.atend_saida where id = s11), 'pendente/numero +******** invalido',
+      'erro com 8+ digitos: telefone mascarado na linha');
+    update public.atend_saida set estado = 'enviando', tentativas = 3, enviado_em = now() where id = s11;
+    perform public.atend_saida_marcar(s11, 3, false, 'destino 11987654321 bloqueado', null);
+    out := out || extensions.is((select estado || '/' || erro from public.atend_saida where id = s11), 'falhou/destino ******** bloqueado',
+      'falha definitiva: telefone mascarado tambem no caminho do atend_saida_falhar');
 
     -- ===== passo 8 da varredura =====
     -- as linhas de teste sem relacao com o passo 8 saem do caminho
@@ -260,12 +288,54 @@ begin
         and indexdef like '%(dados ->> ''saida_id''::text)%' and indexdef like '%WHERE (tipo = ''saida_parada''::text)%'), 1,
       'indice parcial do marcador saida_parada existe');
 
+    -- ===== F1a e F10 com convite de verdade =====
+    insert into public.atend_corretores (id, nome, whatsapp_e164, ordem) values (c1, 'Corretor T14', '+5511900014801', 1);
+    update public.atend_roleta set ultimo_corretor_id = null;
+    at1 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511933390001',
+      'nome', 'Lia Moura', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
+    conv := (public.atend_iniciar_distribuicao(at1) ->> 'convite_id')::uuid;
+    select id into s12 from public.atend_saida where atendimento_id = at1 and template = 'convite_corretor';
+    -- o n8n pega, demora a entregar e confirma: o prazo do convite recomeca na confirmacao
+    update public.atend_convites set vence_em = now() + interval '5 seconds' where id = conv;
+    update public.atend_saida set estado = 'enviando', tentativas = 1, enviado_em = now() where id = s12;
+    perform public.atend_saida_marcar(s12, 1, true, null, 'wamid.T14-conv');
+    out := out || extensions.is((select vence_em from public.atend_convites where id = conv), now() + interval '30 seconds',
+      'convite entregue: vence_em = confirmacao + prazo_aceite_s');
+    -- convite encerrado com a linha ainda na fila: o pegar nao a entrega e o passo 8 a encerra sem alerta
+    update public.atend_convites set respondido_em = now(), resultado = 'recusou' where id = conv;
+    update public.atend_saida set estado = 'pendente', tentativas = 1, enviado_em = null, criado_em = '1998-01-01 00:00:00+00' where id = s12;
+    select array_agg(id) into ids from public.atend_saida_pegar(1);
+    out := out || extensions.is(coalesce(s12 = any (ids), false), false, 'pegar nao entrega convite cujo convite ja foi encerrado');
+    -- mensagem ao lead presa em enviando: nunca volta a fila (o lead nao recebe duplicada)
+    insert into public.atend_saida (atendimento_id, destino, template, estado, tentativas, criado_em, enviado_em)
+      values (at1, '+5511933390001', 'abertura_lead_form', 'enviando', 1, now() - interval '90 seconds', now() - interval '2 minutes')
+      returning id into s13;
+    -- mensagem interna presa na 1a tentativa: volta a fila (regra atual)
+    insert into public.atend_saida (destino, template, estado, tentativas, criado_em, enviado_em)
+      values ('+5511900014032', 'aviso_corretor', 'enviando', 1, now() - interval '90 seconds', now() - interval '2 minutes')
+      returning id into s14;
+    select coalesce(max(id), 0) into e0 from public.atend_eventos;
+    select max(id) into s0 from public.atend_saida;
+    r := public.atend_varrer_prazos();
+    out := out || extensions.is((select estado || '/' || erro from public.atend_saida where id = s12)
+        || ' ' || (select dados::text from public.atend_eventos where id > e0 and tipo = 'saida_obsoleta'),
+      'falhou/convite_encerrado ' || jsonb_build_object('saida_id', s12, 'convite_id', conv)::text,
+      'passo 8: convite obsoleto vira falhou com evento saida_obsoleta (so ids)');
+    out := out || extensions.is((select estado || '/' || erro from public.atend_saida where id = s13), 'falhou/sem_retorno_do_n8n',
+      'passo 8: abertura_lead_form presa na 1a tentativa vira falhou (nao volta a pendente)');
+    out := out || extensions.is((select estado || '/' || tentativas from public.atend_saida where id = s14), 'pendente/1',
+      'passo 8: aviso_corretor preso na 1a tentativa volta a pendente');
+    out := out || extensions.is((select string_agg(template || ' ' || parametros::text, ',') from public.atend_saida where id > s0),
+      'alerta_gestor ' || jsonb_build_object('tipo', 'saida_falhou', 'saida_id', s13)::text,
+      'passo 8: so 1 alerta, o da mensagem ao lead (o convite obsoleto nao alerta)');
+
     -- ===== LGPD =====
     select string_agg(dados::text, ' ') into ev from public.atend_eventos
-      where tipo in ('saida_parada', 'saida_falhou', 'saida_enviada', 'aviso_n8n_falhou') and criado_em = now();
+      where tipo in ('saida_parada', 'saida_falhou', 'saida_enviada', 'aviso_n8n_falhou', 'saida_marcar_ignorado', 'saida_obsoleta')
+        and criado_em = now();
     select ev || ' ' || string_agg(parametros::text, ' ') into ev from public.atend_saida
       where template = 'alerta_gestor' and parametros ->> 'tipo' = 'saida_falhou';
-    out := out || extensions.is(ev ~ '(Mensagem|secreta|erro-provedor|segredo|example\.invalid|5511900014|Lia)', false,
+    out := out || extensions.is(ev ~ '(Mensagem|secreta|erro-provedor|segredo|example\.invalid|5511900014|5511933390|987654321|Lia)', false,
       'LGPD: eventos e alertas sem texto, erro do provedor, destino, URL nem segredo');
 
     out := out || array(select * from extensions.finish());

@@ -19,7 +19,7 @@ declare
   t text; n int; st text; anon_any boolean := false;
 begin
   begin
-    out := out || extensions.plan(32);
+    out := out || extensions.plan(47);
 
     insert into auth.users(id, aud, role, email) values
       (gestor_uid, 'authenticated', 'authenticated', 't8-gestor@example.test'),
@@ -99,6 +99,57 @@ begin
     exception when others then st := sqlstate; end;
     out := out || extensions.is(st, '23505', '2o convite aberto para o mesmo atendimento e recusado');
 
+    -- M6: respondido_em e resultado andam juntos
+    begin insert into public.atend_convites(atendimento_id, corretor_id, ciclo, vence_em, respondido_em)
+      values (at_1, corr_b, 1, now(), now()); st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '23514', 'convite com respondido_em sem resultado e recusado (check)');
+    begin insert into public.atend_convites(atendimento_id, corretor_id, ciclo, vence_em, resultado)
+      values (at_1, corr_b, 1, now(), 'expirou'); st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '23514', 'convite com resultado sem respondido_em e recusado (check)');
+
+    -- F3: horario_operacao e disponibilidade validados na gravacao (formato do atend_em_horario)
+    begin update public.atend_config set horario_operacao = '{}'::jsonb; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'horario_operacao vazio {} e recusado');
+    begin update public.atend_config set horario_operacao = '{"seg":[],"ter":[]}'::jsonb; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'horario_operacao com todas as janelas vazias e recusado');
+    begin update public.atend_config set horario_operacao = '{"segunda":[["08:00","18:00"]]}'::jsonb; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'horario_operacao com dia desconhecido e recusado');
+    begin update public.atend_config set horario_operacao = '{"seg":[["8h","18:00"]]}'::jsonb; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'horario_operacao com hora fora de HH:MM e recusado');
+    begin update public.atend_config set horario_operacao = '{"seg":[["18:00","08:00"]]}'::jsonb; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'horario_operacao com inicio depois do fim e recusado');
+    begin update public.atend_config set horario_operacao = '{"seg":"08:00-18:00"}'::jsonb; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'horario_operacao com faixa que nao e lista e recusado');
+    begin update public.atend_config set horario_operacao = '"sempre"'::jsonb; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'horario_operacao que nao e objeto e recusado');
+    begin update public.atend_config set horario_operacao = '{"seg":[["08:00","12:00"],["13:00","18:00"]],"sab":[["09:00","24:00"]]}'::jsonb;
+      st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, 'none', 'horario_operacao valido (duas faixas, ate 24:00) e aceito');
+    begin update public.atend_config set horario_operacao = null; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, 'none', 'horario_operacao nulo (sempre) e aceito');
+    begin update public.atend_corretores set disponibilidade = '{}'::jsonb where id = corr_a; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, 'none', 'disponibilidade {} (nunca disponivel) e aceita');
+    begin update public.atend_corretores set disponibilidade = '{"seg":[["08:00"]]}'::jsonb where id = corr_a; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'disponibilidade com faixa incompleta e recusada');
+    begin insert into public.atend_corretores(nome, whatsapp_e164, disponibilidade)
+      values ('Corretor X teste', '+5511900000009', '{"dom":[["10:00","09:00"]]}'::jsonb); st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '22023', 'corretor novo com disponibilidade invalida e recusado');
+    update public.atend_corretores set disponibilidade = null where id = corr_a;
+
     -- gestor
     perform set_config('request.jwt.claims', json_build_object('sub', gestor_uid, 'role', 'authenticated')::text, true);
     perform set_config('request.jwt.claim.sub', gestor_uid::text, true);
@@ -150,7 +201,9 @@ begin
     perform set_config('request.jwt.claim.sub', corr_b_uid::text, true);
     set local role authenticated;
     select count(*) into n from public.atend_atendimentos where id = at_2;
-    out := out || extensions.is(n, 1, 'corretor B com convite aberto ve o atendimento');
+    out := out || extensions.is(n, 0, 'corretor B com convite aberto nao ve o atendimento (so o dono ve)');
+    select count(*) into n from public.atend_convites where atendimento_id = at_2;
+    out := out || extensions.is(n, 1, 'corretor B continua vendo o proprio convite aberto');
     select count(*) into n from public.atend_mensagens where atendimento_id = at_2;
     out := out || extensions.is(n, 0, 'corretor B com convite aberto nao ve as mensagens');
     reset role;

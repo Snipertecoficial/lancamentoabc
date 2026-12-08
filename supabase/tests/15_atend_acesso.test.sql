@@ -3,15 +3,31 @@
 -- Os leads de teste usam telefones +5511900015xxx e env 'staging'. Nenhuma senha e criada para n8n_atend.
 create extension if not exists pgtap with schema extensions;
 
+-- conta linhas da view como o usuario indicado (o papel volta a postgres no fim)
+create or replace function pg_temp.aud(p_uid uuid, p_ids uuid[]) returns int
+language plpgsql as $$
+declare n int;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', p_uid::text, true);
+  set local role authenticated;
+  select count(*)::int into n from public.atend_auditoria_sem_dono where atendimento_id = any (p_ids);
+  reset role;
+  return n;
+end $$;
+
 create or replace function pg_temp.run_tests() returns setof text
 language plpgsql as $$
 declare
   out text[] := '{}';
-  a_pri uuid; a_dist uuid; a_novo uuid; a_vel uuid;
+  a_pri uuid; a_dist uuid; a_novo uuid; a_vel uuid; a_par uuid;
+  ug uuid := '00000000-0000-0000-0000-0000000015b1';
+  uc uuid := '00000000-0000-0000-0000-0000000015b2';
+  c1 uuid := '00000000-0000-0000-0000-0000000015a1';
   v_rows int;
 begin
   begin
-    out := out || extensions.plan(26);
+    out := out || extensions.plan(31);
 
     -- ===== papel =====
     out := out || extensions.is((select count(*)::int from pg_roles where rolname = 'n8n_atend'), 1, 'papel n8n_atend existe');
@@ -30,6 +46,9 @@ begin
       'n8n_atend executa exatamente as 8 funcoes de entrada (nada herdado de PUBLIC)');
     out := out || extensions.is(has_function_privilege('n8n_atend', 'public.atend_responder_convite(uuid,text,text,text)', 'execute'), true,
       'n8n_atend executa atend_responder_convite');
+    out := out || extensions.is(has_function_privilege('n8n_atend', 'public.atend_saida_marcar(bigint,integer,boolean,text,text)', 'execute')
+        and to_regprocedure('public.atend_saida_marcar(bigint,boolean,text,text)') is null, true,
+      'n8n_atend executa o atend_saida_marcar novo (com p_tentativa); a assinatura antiga nao existe');
     out := out || extensions.is(has_function_privilege('n8n_atend', 'public.atend_revisar_comprovacao(uuid,text,boolean,text)', 'execute'), false,
       'n8n_atend nao executa atend_revisar_comprovacao (so o gestor)');
     out := out || extensions.is(has_function_privilege('n8n_atend', 'public.atend_varrer_prazos()', 'execute'), false,
@@ -69,6 +88,12 @@ begin
     out := out || extensions.is(has_table_privilege('authenticated', 'public.atend_auditoria_sem_dono', 'select'), true,
       'authenticated com select na view (a RLS filtra)');
 
+    -- gestor e corretor (M5: so o gestor ve linhas na view)
+    insert into auth.users(id, aud, role, email) values
+      (ug, 'authenticated', 'authenticated', 'gestor-t15@example.invalid'), (uc, 'authenticated', 'authenticated', 'c-t15@example.invalid');
+    insert into public.atend_corretores(id, nome, whatsapp_e164, user_id) values (c1, 'Corretor T15', '+5511900015801', uc);
+    insert into public.profiles(user_id, role, corretor_id) values (ug, 'gestor', null), (uc, 'corretor', c1);
+
     -- sementes: prioritario ha 11 min sem alerta; distribuindo ha 11 min sem alerta; novo ha 11 min; prioritario ha 5 min
     a_pri := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900015001',
       'nome', 'T8 Pri', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
@@ -90,26 +115,34 @@ begin
     insert into public.atend_eventos (atendimento_id, tipo, ator, dados, criado_em)
       values (a_vel, 'status_alterado', 'sistema', jsonb_build_object('de', 'em_conversa', 'para', 'prioritario'), now() - interval '5 minutes');
 
-    out := out || extensions.is((select count(*)::int from public.atend_auditoria_sem_dono where atendimento_id = a_pri), 1,
-      'prioritario ha 11 min sem alerta: 1 linha');
-    out := out || extensions.is((select count(*)::int from public.atend_auditoria_sem_dono where atendimento_id = a_dist), 1,
-      'distribuindo ha 11 min sem alerta: 1 linha');
-    out := out || extensions.is((select count(*)::int from public.atend_auditoria_sem_dono where atendimento_id in (a_novo, a_vel)), 0,
-      'novo ha 11 min e prioritario ha 5 min: nenhuma linha');
+    out := out || extensions.is(pg_temp.aud(ug, array[a_pri]), 1, 'prioritario ha 11 min sem alerta: 1 linha');
+    out := out || extensions.is(pg_temp.aud(ug, array[a_dist]), 1, 'distribuindo ha 11 min sem alerta: 1 linha');
+    out := out || extensions.is(pg_temp.aud(ug, array[a_novo, a_vel]), 0, 'novo ha 11 min e prioritario ha 5 min: nenhuma linha');
+
+    -- F4: novo/em_conversa sem atividade ha mais de 30 min tambem aparece
+    a_par := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900015005',
+      'nome', 'T8 Parado', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
+    update public.atend_atendimentos set status = 'em_conversa', ultima_atividade_em = now() - interval '31 minutes' where id = a_par;
+    out := out || extensions.is(pg_temp.aud(ug, array[a_par]), 1, 'em_conversa sem atividade ha 31 min: 1 linha');
+    update public.atend_atendimentos set ultima_atividade_em = now() - interval '29 minutes' where id = a_par;
+    out := out || extensions.is(pg_temp.aud(ug, array[a_par]), 0, 'em_conversa sem atividade ha 29 min: nenhuma linha');
+    update public.atend_atendimentos set ultima_atividade_em = now() - interval '31 minutes' where id = a_par;
 
     -- alerta anterior a entrada no status nao conta
     insert into public.atend_saida (atendimento_id, destino, template, parametros, criado_em)
       values (a_pri, '+5511900015999', 'alerta_gestor', jsonb_build_object('tipo', 'ciclo_sem_aceite'), now() - interval '20 minutes');
-    out := out || extensions.is((select count(*)::int from public.atend_auditoria_sem_dono where atendimento_id = a_pri), 1,
-      'alerta de antes da entrada no status nao conta: continua 1 linha');
+    out := out || extensions.is(pg_temp.aud(ug, array[a_pri]), 1, 'alerta de antes da entrada no status nao conta: continua 1 linha');
 
     -- alerta depois da entrada no status zera a linha (so do atendimento alertado)
     insert into public.atend_saida (atendimento_id, destino, template, parametros, criado_em)
       values (a_pri, '+5511900015999', 'alerta_gestor', jsonb_build_object('tipo', 'ciclo_sem_aceite'), now() - interval '10 minutes');
-    out := out || extensions.is((select count(*)::int from public.atend_auditoria_sem_dono where atendimento_id = a_pri), 0,
-      'com alerta_gestor registrado desde a entrada: 0 linhas');
-    out := out || extensions.is((select count(*)::int from public.atend_auditoria_sem_dono where atendimento_id = a_dist), 1,
-      'o alerta de um atendimento nao zera o outro');
+    out := out || extensions.is(pg_temp.aud(ug, array[a_pri]), 0, 'com alerta_gestor registrado desde a entrada: 0 linhas');
+    out := out || extensions.is(pg_temp.aud(ug, array[a_dist]), 1, 'o alerta de um atendimento nao zera o outro');
+
+    -- M5: corretor (e o proprio dono da conexao, sem perfil) nao ve linhas
+    out := out || extensions.is(pg_temp.aud(uc, array[a_dist, a_par]), 0, 'corretor ve 0 linhas na view (so gestor)');
+    update public.atend_atendimentos set corretor_id = c1 where id in (a_dist, a_par);   -- a RLS deixaria o dono ler as linhas
+    out := out || extensions.is(pg_temp.aud(uc, array[a_dist, a_par]), 0, 'corretor dono dos atendimentos tambem ve 0 linhas na view');
 
     -- RLS: usuario autenticado que nao e gestor nem corretor nao ve nada pela view
     perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
