@@ -12,12 +12,12 @@ declare
   out text[] := '{}';
   pg text := '+5511900014901';
   q0 bigint; e0 bigint; s0 bigint;
-  s_a bigint; s1 bigint; s2 bigint; s3 bigint; s4 bigint; s5 bigint; s6 bigint; s7 bigint;
+  s_a bigint; s1 bigint; s2 bigint; s3 bigint; s4 bigint; s5 bigint; s6 bigint; s7 bigint; s8 bigint; s9 bigint; s10 bigint;
   r jsonb; ids bigint[]; ev text;
   v_url uuid;
 begin
   begin
-    out := out || extensions.plan(51);
+    out := out || extensions.plan(59);
 
     update public.atend_config set gestores_whatsapp = array[pg], saida_parada_s = 120;
 
@@ -108,10 +108,15 @@ begin
     insert into public.atend_saida (destino, template, texto, criado_em) values
       ('+5511900014011', 'convite_corretor', 'Mensagem secreta T14', '2000-01-01 00:00:01+00'),
       ('+5511900014012', 'convite_corretor', null, '2000-01-01 00:00:02+00');
+    -- pendente com 3 tentativas (a mais antiga de todas): o pegar nunca a entrega
+    insert into public.atend_saida (destino, template, tentativas, criado_em)
+      values ('+5511900014010', 'convite_corretor', 3, '1999-01-01 00:00:00+00');
     select id into s1 from public.atend_saida where destino = '+5511900014011';
     select id into s2 from public.atend_saida where destino = '+5511900014012';
     select array_agg(id) into ids from public.atend_saida_pegar(1);
-    out := out || extensions.is(ids, array[s1], 'pegar(1): devolve a linha pendente mais antiga');
+    out := out || extensions.is(ids, array[s1], 'pegar(1): devolve a linha pendente mais antiga com menos de 3 tentativas');
+    out := out || extensions.is((select estado || '/' || tentativas from public.atend_saida where destino = '+5511900014010'), 'pendente/3',
+      'pegar: linha com 3 tentativas nunca e entregue');
     out := out || extensions.is((select estado || '/' || tentativas || '/' || (enviado_em = now())::text from public.atend_saida where id = s1),
       'enviando/1/true', 'pegar: enviando, tentativas 1, enviado_em marca a tomada');
     select array_agg(id) into ids from public.atend_saida_pegar(1);
@@ -191,6 +196,18 @@ begin
       values (pg, 'alerta_gestor', jsonb_build_object('tipo', 'nao_confirmou'), now() - interval '3 minutes') returning id into s7;
     insert into public.atend_saida (destino, template, criado_em)
       values ('+5511900014024', 'convite_corretor', now() - interval '119 seconds');
+    -- presas em enviando ha 2 min ja na 3a tentativa (o n8n enviou e nao marcou): falhou, nunca volta a fila
+    insert into public.atend_saida (destino, template, estado, tentativas, criado_em, enviado_em)
+      values ('+5511900014025', 'convite_corretor', 'enviando', 3, now() - interval '90 seconds', now() - interval '2 minutes')
+      returning id into s8;
+    insert into public.atend_saida (destino, template, parametros, estado, tentativas, criado_em, enviado_em)
+      values (pg, 'alerta_gestor', jsonb_build_object('tipo', 'nao_confirmou'), 'enviando', 3, now() - interval '90 seconds',
+              now() - interval '2 minutes')
+      returning id into s9;
+    -- parada (3 min) e presa em enviando ha 2 min na 1a tentativa: o evento guarda o estado real (enviando) e a linha volta
+    insert into public.atend_saida (destino, template, estado, tentativas, criado_em, enviado_em)
+      values ('+5511900014026', 'convite_corretor', 'enviando', 1, now() - interval '3 minutes', now() - interval '2 minutes')
+      returning id into s10;
     select coalesce(max(id), 0) into e0 from public.atend_eventos;
     select max(id) into s0 from public.atend_saida;
     select max(id) into q0 from net.http_request_queue;
@@ -198,7 +215,8 @@ begin
     out := out || extensions.is((r ->> 'saidas_paradas')::int,
       (select count(*)::int from public.atend_eventos where id > e0 and tipo = 'saida_parada'), 'retorno saidas_paradas bate com a trilha');
     out := out || extensions.is((select count(*)::int from public.atend_eventos where id > e0 and tipo = 'saida_parada'
-        and (dados ->> 'saida_id')::bigint in (s4, s5, s6, s7)), 3, 'varredura: 3 saida_parada (pendente, enviando e alerta com mais de 2 min)');
+        and (dados ->> 'saida_id')::bigint in (s4, s5, s6, s7, s8, s9, s10)), 4,
+      'varredura: 4 saida_parada (pendente, enviando, alerta e enviando devolvida, todas com mais de 2 min)');
     out := out || extensions.is((select dados from public.atend_eventos where id > e0 and tipo = 'saida_parada' and dados ->> 'saida_id' = s4::text),
       jsonb_build_object('saida_id', s4, 'template', 'convite_corretor', 'estado', 'pendente'), 'saida_parada so com id e enums');
     out := out || extensions.is((select dados ->> 'estado' from public.atend_eventos where id > e0 and tipo = 'saida_parada' and dados ->> 'saida_id' = s6::text),
@@ -206,14 +224,32 @@ begin
     out := out || extensions.is((select estado || '/' || tentativas || '/' || (enviado_em is null)::text from public.atend_saida where id = s5),
       'pendente/1/true', 'enviando ha mais de 1 min volta a pendente (tentativas mantidas)');
     out := out || extensions.is((select estado from public.atend_saida where id = s6), 'enviando', 'enviando ha 30 s segue enviando');
-    out := out || extensions.is((select count(*)::int from public.atend_saida where id > s0), 0, 'passo 8 nao cria alerta_gestor (nem para alerta parado)');
+    out := out || extensions.is((select dados ->> 'estado' from public.atend_eventos where id > e0 and tipo = 'saida_parada' and dados ->> 'saida_id' = s10::text),
+      'enviando', 'saida_parada guarda o estado na deteccao (enviando), antes de a linha voltar a fila');
+    out := out || extensions.is((select estado || '/' || tentativas from public.atend_saida where id = s10), 'pendente/1',
+      'enviando ha 2 min na 1a tentativa volta a pendente');
+    out := out || extensions.is((select estado || '/' || tentativas || '/' || erro || '/' || (enviado_em is null)::text from public.atend_saida where id = s8),
+      'falhou/3/sem_retorno_do_n8n/true', 'enviando ha 2 min na 3a tentativa: falhou, nao volta a fila');
+    out := out || extensions.is((select dados from public.atend_eventos where id > e0 and tipo = 'saida_falhou' and dados ->> 'saida_id' = s8::text),
+      jsonb_build_object('saida_id', s8, 'template', 'convite_corretor', 'tentativas', 3), 'falhou pela varredura: evento saida_falhou igual ao do marcar');
+    out := out || extensions.is((select string_agg(template || ' ' || destino || ' ' || parametros::text, ',') from public.atend_saida where id > s0),
+      'alerta_gestor ' || pg || ' ' || jsonb_build_object('tipo', 'saida_falhou', 'saida_id', s8)::text,
+      'passo 8: so 1 alerta_gestor novo, o da linha que falhou (nenhum para alerta parado ou falho)');
+    out := out || extensions.is((select estado || '/' || tentativas from public.atend_saida where id = s9)
+        || '/' || (select count(*)::int from public.atend_eventos where id > e0 and tipo = 'saida_falhou' and dados ->> 'saida_id' = s9::text),
+      'falhou/3/1', 'alerta_gestor preso na 3a tentativa: falhou com evento, sem outro alerta');
     out := out || extensions.is((select count(*)::int from net.http_request_queue where id > q0) >= 1
         and (select bool_and(convert_from(body, 'UTF8') = '{"evento": "saida"}') from net.http_request_queue where id > q0), true,
       'varredura: novo aviso ao n8n, sem conteudo');
     select coalesce(max(id), 0) into e0 from public.atend_eventos;
     r := public.atend_varrer_prazos();
     out := out || extensions.is((select count(*)::int from public.atend_eventos where id > e0 and tipo = 'saida_parada'
-        and (dados ->> 'saida_id')::bigint in (s4, s5, s6, s7)), 0, 'segunda varredura: nenhum saida_parada novo');
+        and (dados ->> 'saida_id')::bigint in (s4, s5, s6, s7, s8, s9, s10)), 0, 'segunda varredura: nenhum saida_parada novo');
+    out := out || extensions.is((select count(*)::int from public.atend_eventos where id > e0 and tipo = 'saida_falhou'), 0,
+      'segunda varredura: nenhuma falha nova (linha falhou nao volta)');
+    out := out || extensions.is((select count(*)::int from pg_indexes where schemaname = 'public' and indexname = 'atend_eventos_saida_parada_idx'
+        and indexdef like '%(dados ->> ''saida_id''::text)%' and indexdef like '%WHERE (tipo = ''saida_parada''::text)%'), 1,
+      'indice parcial do marcador saida_parada existe');
 
     -- ===== LGPD =====
     select string_agg(dados::text, ' ') into ev from public.atend_eventos
