@@ -2,7 +2,8 @@
 // flights between stops. Media lives in public/exp (img = stills, vid = scroll-scrubbed flights).
 //
 // Story: "a day in your life" in the condo, opening on the towers at dusk (the most cinematic render)
-// so the very first scroll triggers a real flight down to the street. The funnel says all leads with
+// so the very first scroll triggers a real flight down from the towers that dives into the leisure
+// deck: the towers show once, and every stop after them is a leisure render from the gallery. The funnel says all leads with
 // an intent chose "morar": the copy speaks to a family, in the second person, short and sensory.
 // Buttons climb a commitment ladder: early stops offer looks (map, leisure), later stops ask for the
 // decision (visit, floor plan, price table). No price on the page.
@@ -32,13 +33,16 @@ export const IMMERSIVE_SCENES = [
   { id: "exp-chegada", label: "Boas-vindas", ...living("alta"), scroll: 1.2, linger: 0.35,
     eyebrow: "Lançamento · Divisa Santo André / São Bernardo",
     title: "Bem-vindo ao seu novo endereço.",
-    body: "Apartamentos na planta a 2 minutos do Shopping Metrópole. Role a tela para entrar." },
-  { id: "exp-rua", label: "Localização", ...living("rua"), linger: 0.4,
-    eyebrow: "Chegada",
-    title: "Chegar em casa vai ser assim.",
-    body: "Av. Pereira Barreto, na divisa com Santo André. Metrô Tamanduateí em 20 minutos.",
-    cta: { primary: { label: "Ver no mapa", kind: "scroll", target: "localizacao" } } },
-  { id: "exp-piscina", label: "Lazer", ...living("piscina"), copyMobile: "top", linger: 0.45,
+    body: "Apartamentos na planta na Av. Pereira Barreto, a 2 minutos do Shopping Metrópole. Role a tela para entrar." },
+  { id: "exp-kids", label: "Playground", ...living("kids"), copyMobile: "top", linger: 0.4,
+    eyebrow: "Sábado, 9h",
+    title: "As crianças acordam querendo descer.",
+    body: "Playground ao ar livre, brinquedoteca e salão de festas infantil no condomínio." },
+  { id: "exp-coberta", label: "Piscina coberta", ...living("coberta"), copyMobile: "top", linger: 0.4,
+    eyebrow: "Faça sol ou chuva",
+    title: "Choveu? A piscina é coberta.",
+    body: "Piscina coberta com vista para a cidade e espreguiçadeiras para relaxar." },
+  { id: "exp-piscina", label: "Piscina", ...living("piscina"), copyMobile: "top", linger: 0.45,
     eyebrow: "Sábado, 10h",
     title: "Férias sem pegar estrada.",
     body: "Piscina com deck e palmeiras. E mais de 40 espaços de lazer no seu condomínio." },
@@ -69,18 +73,20 @@ export const IMMERSIVE_SCENES = [
            secondary: { label: "Falar com um corretor", kind: "whatsapp", message: "planta" } } },
 ];
 
-// Between stops, in order (length = scenes - 1). fogo→apartamento and apartamento→planta are
-// designed transitions (zoom + dissolve between real images); the rest are AI flights anchored on
-// both real images. Each flight carries a short narration shown mid-flight.
-const LEGS = ["alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo", "fogo_apartamento", "apartamento_planta"];
+// Between stops, in order (length = scenes - 1). alta_kids is the AI flight down from the towers
+// continued by a designed dive into the playground; kids→coberta, coberta→piscina, fogo→apartamento
+// and apartamento→planta are designed transitions (zoom + dissolve between real images); the rest are
+// AI flights anchored on both real images. Each flight carries a short narration shown mid-flight.
+const LEGS = ["alta_kids", "kids_coberta", "coberta_piscina", "piscina_bar", "bar_churras", "churras_fogo", "fogo_apartamento", "apartamento_planta"];
 export const IMMERSIVE_CONNECTORS = LEGS.map((l) => `/exp/vid/${l}.mp4${VM}`);
 // Phone flights have their own version: re-encoded lighter (build_media.py lighten) without touching
 // the stills, so the stills stay cached.
 const VC = "?v=3";
 export const IMMERSIVE_CONNECTORS_MOBILE = LEGS.map((l) => `/exp/vid/${l}-m.mp4${VC}`);
 export const IMMERSIVE_CAPTIONS = [
-  "Descendo até a sua rua…",
-  "Subindo para o deck de lazer…",
+  "Descendo para o lazer…",
+  "Seguindo para a piscina coberta…",
+  "Saindo para o deck…",
   "Atravessando o deck…",
   "A caminho do espaço gourmet…",
   "Seguindo para a praça do fogo…",

@@ -5,6 +5,8 @@ ComfyUI flight frames.
   python tools/immersive/build_media.py designed  # zoom + dissolve legs between real images (no AI)
   python tools/immersive/build_media.py flights   # ComfyUI frames -> scroll-scrubbed mp4 (24 fps)
   python tools/immersive/build_media.py loops     # living-stop ambient loops (ping-pong) from ComfyUI frames
+  tools/immersive/parallax.py kids coberta                  # living stops without generative video (see that file)
+  python tools/immersive/build_media.py chain     # CHAINED legs: an existing flight + designed dive into a new stop
   python tools/immersive/build_media.py reframe   # ONCE after flights: pans on phone legs touching REFRAMED stops
   python tools/immersive/build_media.py lazer     # leisure gallery webp (800 + 1600 wide)
   python tools/immersive/build_media.py lighten   # ONCE, last: phone flights to every other frame, crf 30 (~1/3 the bytes)
@@ -37,14 +39,19 @@ STOPS = {
     "churras": ("CHURRASQUEIRA.jpg", 0.5, 0.5, "cover"),
     "fogo": ("PRACA_FOGO.jpg", 0.5, 0.5, "cover"),
     "apartamento": ("DECORADO_02_02.jpg", 0.5, 0.5, "cover"),
+    "kids": ("PLAYGROUND.jpg", 0.5, 0.5, "cover"),
+    "coberta": ("PISCINA_COBERTA.jpg", 0.5, 0.5, "cover"),
     "planta": ("DECORADO_02_OP01_FINAL R01.jpg", 0.5, 0.5, "contain"),
 }
 # Phone crops aim at each stop's subject: the grill and table (churras), the fire pit (fogo).
-PORTRAIT_FX = {"rua": 0.4, "churras": 0.27, "fogo": 0.66}
+PORTRAIT_FX = {"rua": 0.4, "churras": 0.27, "fogo": 0.66, "coberta": 0.3}
 # Phone flights were generated on centred crops (fx 0.5); where a stop's phone crop moved, the flight
 # gets a short pan over the real render between the centred crop and the stop's crop (see reframe).
 REFRAMED = {"churras": 0.27, "fogo": 0.66}
-DESIGNED = [("fogo", "apartamento"), ("apartamento", "planta")]
+DESIGNED = [("fogo", "apartamento"), ("apartamento", "planta"), ("kids", "coberta"), ("coberta", "piscina")]
+# A real AI flight kept, continued by a designed dive into a new stop: the towers-to-street flight now
+# dives on into the playground, so the journey shows the towers once (the street stop is gone).
+CHAINED = {"alta_kids": ("alta_rua", "kids")}
 FLIGHTS = ["alta_rua", "rua_piscina", "piscina_bar", "bar_churras", "churras_fogo"]
 
 
@@ -71,6 +78,7 @@ def anchor(name, portrait):
     """The exact frame a stop shows (and a flight starts/ends on). Reuses the frames the flights
     were generated from when they exist, so the seam is pixel-identical."""
     suffix = "916" if portrait else "169"
+    os.makedirs(ANCH, exist_ok=True)
     path = os.path.join(ANCH, f"{name}_{suffix}.png")
     if os.path.exists(path):
         return Image.open(path).convert("RGB")
@@ -85,10 +93,10 @@ def anchor(name, portrait):
     return out
 
 
-def anchors():
+def anchors(*only):
     os.makedirs(IMG, exist_ok=True)
     os.makedirs(ANCH, exist_ok=True)
-    for name in STOPS:
+    for name in only or STOPS:
         anchor(name, False).save(os.path.join(IMG, f"{name}.webp"), quality=80, method=6)
         anchor(name, True).resize((540, 960), Image.LANCZOS).save(os.path.join(IMG, f"{name}-m.webp"), quality=78, method=6)
         print("stop", name)
@@ -116,29 +124,76 @@ def encode(pattern, fps_in, out, w, h, crf, gop, interpolate):
                     "-keyint_min", str(gop), "-sc_threshold", "0", "-movflags", "+faststart", out], check=True)
 
 
-def designed():
-    """Dive into the outgoing image (zoom + rising blur) and dissolve into the incoming one, which
-    settles from a slight zoom to its exact frame. First and last frames are the real images."""
+def dive_frames(A, B, n=48):
+    """Dive into A (zoom + rising blur) and dissolve into B, which settles from a slight zoom to its
+    exact frame (2 s at 24 fps). First and last frames are the real images."""
+    out = []
+    for k in range(n):
+        t = k / (n - 1)
+        fa = zoomed(A, 1 + 0.9 * smooth(t / 0.8), 14 * smooth(t / 0.8))
+        fb = zoomed(B, 1.25 - 0.25 * smooth((t - 0.3) / 0.7), 14 * (1 - smooth((t - 0.3) / 0.7)))
+        out.append(Image.blend(fa, fb, smooth((t - 0.3) / 0.45)))
+    return out
+
+
+def encode_phone(frames, out):
+    """Phone clip in the light form (see lighten): every other frame plus the last, 24 fps, short GOP."""
+    import shutil
+    tmp = os.path.join(WORK, "phone_tmp"); shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+    keep = frames[::2] if (len(frames) - 1) % 2 == 0 else frames[::2] + [frames[-1]]
+    for k, f in enumerate(keep):
+        f.resize((540, 960), Image.LANCZOS).save(os.path.join(tmp, f"f{k:04d}.png"))
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "24", "-i", os.path.join(tmp, "f%04d.png"),
+                    "-fps_mode", "cfr", "-r", "24", "-c:v", "libx264", "-preset", "slower", "-profile:v", "high",
+                    "-pix_fmt", "yuv420p", "-crf", "30", "-g", "10", "-keyint_min", "10", "-sc_threshold", "0", "-bf", "0",
+                    "-movflags", "+faststart", "-an", out], check=True)
+    shutil.rmtree(tmp)
+
+
+def encode_desktop(frames, out):
+    import shutil
+    tmp = os.path.join(WORK, "desktop_tmp"); shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+    for k, f in enumerate(frames):
+        f.save(os.path.join(tmp, f"f{k:04d}.png"))
+    encode(os.path.join(tmp, "f%04d.png"), 24, out, 1280, 720, 23, 8, False)
+    shutil.rmtree(tmp)
+
+
+def designed(*only):
+    """Designed transitions between real images (no AI): dive + dissolve. Pass leg names (a_b) to
+    build only those; the older phone legs were lightened afterwards and must not be rebuilt raw."""
     os.makedirs(VID, exist_ok=True)
-    tmp = os.path.join(WORK, "designed_tmp")
     for a, b in DESIGNED:
+        if only and f"{a}_{b}" not in only:
+            continue
         for portrait in (False, True):
-            A, B = anchor(a, portrait), anchor(b, portrait)
-            os.makedirs(tmp, exist_ok=True)
-            for f in os.listdir(tmp):
-                os.remove(os.path.join(tmp, f))
-            n = 48  # 2 s at 24 fps
-            for k in range(n):
-                t = k / (n - 1)
-                fa = zoomed(A, 1 + 0.9 * smooth(t / 0.8), 14 * smooth(t / 0.8))
-                fb = zoomed(B, 1.25 - 0.25 * smooth((t - 0.3) / 0.7), 14 * (1 - smooth((t - 0.3) / 0.7)))
-                Image.blend(fa, fb, smooth((t - 0.3) / 0.45)).save(os.path.join(tmp, f"f{k:04d}.png"))
+            frames = dive_frames(anchor(a, portrait), anchor(b, portrait))
             name = f"{a}_{b}" + ("-m" if portrait else "")
-            if portrait:
-                encode(os.path.join(tmp, "f%04d.png"), 24, os.path.join(VID, name + ".mp4"), 540, 960, 28, 4, False)
-            else:
-                encode(os.path.join(tmp, "f%04d.png"), 24, os.path.join(VID, name + ".mp4"), 1280, 720, 23, 8, False)
+            (encode_phone if portrait else encode_desktop)(frames, os.path.join(VID, name + ".mp4"))
             print("designed", name)
+
+
+def chain(*only):
+    """CHAINED legs: the frames of an existing flight, then a dive from its very last frame (so the
+    seam inside the clip is exact) into the new stop. Phone source: WORK/src/<flight>-m.mp4 when
+    present (the full-quality original), else the published clip."""
+    import glob, shutil
+    for leg, (flight, b) in CHAINED.items():
+        if only and leg not in only:
+            continue
+        for portrait in (False, True):
+            m = "-m" if portrait else ""
+            src = os.path.join(WORK, "src", f"{flight}{m}.mp4")
+            if not os.path.exists(src):
+                src = os.path.join(VID, f"{flight}{m}.mp4")
+            tmp = os.path.join(WORK, "chain_tmp"); shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, os.path.join(tmp, "f%04d.png")], check=True)
+            size = (720, 1280) if portrait else (1280, 720)
+            frames = [Image.open(f).convert("RGB").resize(size, Image.LANCZOS) for f in sorted(glob.glob(os.path.join(tmp, "f*.png")))]
+            shutil.rmtree(tmp)
+            frames += dive_frames(frames[-1], anchor(b, portrait))[1:]
+            (encode_phone if portrait else encode_desktop)(frames, os.path.join(VID, f"{leg}{m}.mp4"))
+            print("chained", leg + m, len(frames), "frames")
 
 
 def flights():
@@ -264,5 +319,5 @@ def report():
 
 
 if __name__ == "__main__":
-    {"anchors": anchors, "designed": designed, "flights": flights, "lazer": lazer, "loops": loops, "reframe": reframe,
-     "lighten": lighten, "report": report}[sys.argv[1]]()
+    {"anchors": anchors, "chain": chain, "designed": designed, "flights": flights, "lazer": lazer, "loops": loops,
+     "reframe": reframe, "lighten": lighten, "report": report}[sys.argv[1]](*sys.argv[2:])
