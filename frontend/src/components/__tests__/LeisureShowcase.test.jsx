@@ -38,6 +38,12 @@ test("imagens servidas pelo próprio site, otimizadas", () => {
   tiles().forEach((b) => expect(b.querySelector("img").getAttribute("src")).toMatch(/^\/exp\/lazer\/[a-z0-9-]+-800\.webp(\?v=\d+)?$/));
 });
 
+test("cada foto mostra o enquadramento escolhido no recorte da grade (pessoa, banheira, rede)", () => {
+  const items = LEISURE_SHOWCASE[0].items;
+  expect(items.some((it) => it.pos)).toBe(true);
+  tiles().forEach((b, i) => expect(b.querySelector("img").style.objectPosition).toBe(items[i].pos || ""));
+});
+
 test("tocar num espaço abre em tela cheia; setas navegam; Esc fecha", async () => {
   await act(async () => { tiles()[1].click(); });
   const dialog = () => document.querySelector('[data-testid="leisure-viewer"]');

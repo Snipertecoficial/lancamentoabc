@@ -161,7 +161,7 @@ def lazer():
     """Gallery images (<slug>-800 / -1600 webp) for every leisure render listed in data/leisureShowcase.js."""
     import re
     src = open(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "src", "data", "leisureShowcase.js"), encoding="utf-8").read()
-    slugs = re.findall(r'item\("[^"]+", "([a-z0-9-]+)"\)', src)
+    slugs = re.findall(r'item\("[^"]+", "([a-z0-9-]+)"', src)  # an optional framing may follow the slug
     files = {re.sub(r"[^a-z0-9]+", "-", os.path.splitext(f)[0].lower()).strip("-"): f for f in os.listdir(RENDERS) if f.lower().endswith(".jpg")}
     out = os.path.join(OUT, "lazer"); os.makedirs(out, exist_ok=True)
     for slug in slugs:

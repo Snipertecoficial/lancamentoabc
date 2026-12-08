@@ -137,7 +137,7 @@ const LeisureShowcase = () => {
             <button key={it.slug} type="button" onClick={() => setViewer(i)}
               className={`group relative aspect-[4/5] w-[78vw] shrink-0 snap-start overflow-hidden rounded-2xl bg-[#12294A] text-left md:aspect-auto md:w-auto md:rounded-xl ${tileClass(i, category.items.length)} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
               aria-label={`Ver ${it.name} em tela cheia`}>
-              <img src={it.src} alt="" loading="lazy" decoding="async"
+              <img src={it.src} alt="" loading="lazy" decoding="async" style={it.pos ? { objectPosition: it.pos } : undefined}
                 className="absolute inset-0 h-full w-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-[1.06]" />
               <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#061224]/90 via-[#061224]/10 to-transparent" />
               <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 md:p-5">
