@@ -15,11 +15,11 @@ declare
   lead_1 uuid := '00000000-0000-0000-0000-0000000008c1';
   lead_2 uuid := '00000000-0000-0000-0000-0000000008c2';
   at_1 uuid := '00000000-0000-0000-0000-0000000008d1';  -- dono: corretor A
-  at_2 uuid := '00000000-0000-0000-0000-0000000008d2';  -- dono: corretor B, convite aberto para B
+  at_2 uuid := '00000000-0000-0000-0000-0000000008d2';  -- sem dono, convite aberto para B
   t text; n int; st text; anon_any boolean := false;
 begin
   begin
-    out := out || extensions.plan(19);
+    out := out || extensions.plan(32);
 
     insert into auth.users(id, aud, role, email) values
       (gestor_uid, 'authenticated', 'authenticated', 't8-gestor@example.test'),
@@ -37,7 +37,7 @@ begin
       (lead_1, 'staging', '+5511911110001'), (lead_2, 'staging', '+5511911110002');
     insert into public.atend_atendimentos(id, lead_id, env, origem, status, corretor_id) values
       (at_1, lead_1, 'staging', 'whatsapp', 'aceito', corr_a),
-      (at_2, lead_2, 'staging', 'form', 'distribuindo', corr_b);
+      (at_2, lead_2, 'staging', 'form', 'distribuindo', null);
     insert into public.atend_convites(atendimento_id, corretor_id, ciclo, vence_em) values
       (at_2, corr_b, 1, now() + interval '30 seconds');
     insert into public.atend_convites(atendimento_id, corretor_id, ciclo, vence_em, respondido_em, resultado) values
@@ -45,8 +45,13 @@ begin
     insert into public.atend_mensagens(atendimento_id, direcao, autor, tipo, texto) values
       (at_1, 'entrada', 'lead', 'texto', 'msg do atendimento 1'),
       (at_2, 'entrada', 'lead', 'texto', 'msg do atendimento 2');
+    insert into public.atend_comprovacoes(atendimento_id, corretor_id, vence_em) values
+      (at_1, corr_a, now() + interval '60 seconds'), (at_2, corr_b, now() + interval '60 seconds');
+    insert into public.atend_ocorrencias(atendimento_id, corretor_id, tipo) values
+      (at_1, corr_a, 'falha_atendimento'), (at_2, corr_b, 'nao_aceitou');
     insert into public.atend_saida(atendimento_id, destino, template) values (at_2, '+5511900000002', 'convite_corretor');
-    insert into public.atend_eventos(atendimento_id, tipo, ator) values (at_2, 'convite_enviado', 'sistema');
+    insert into public.atend_eventos(atendimento_id, tipo, ator) values
+      (at_1, 'aceito', 'corretor'), (at_2, 'convite_enviado', 'sistema');
 
     -- estrutura
     select count(*) into n from pg_class c join pg_namespace s on s.oid = c.relnamespace
@@ -68,6 +73,10 @@ begin
     begin insert into public.atend_config(id) values (false); st := 'none';
     exception when others then st := sqlstate; end;
     out := out || extensions.is(st, '23514', 'atend_config recusa segunda linha');
+
+    begin update public.atend_config set prazo_aceite_s = 0; st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '23514', 'atend_config recusa prazo_aceite_s = 0');
 
     -- config
     out := out || extensions.is(
@@ -110,12 +119,46 @@ begin
     out := out || extensions.is(n, 1, 'corretor A ve so o convite dele');
     select count(*) into n from public.atend_mensagens where atendimento_id in (at_1, at_2);
     out := out || extensions.is(n, 1, 'corretor A ve so as mensagens do atendimento dele');
-    select (select count(*) from public.atend_saida) + (select count(*) from public.atend_config)
-         + (select count(*) from public.atend_eventos where atendimento_id = at_2) into n;
-    out := out || extensions.is(n, 0, 'corretor A nao ve saida, config nem eventos de outro');
+    select count(*) into n from public.atend_comprovacoes where corretor_id = corr_a;
+    out := out || extensions.is(n, 1, 'corretor A ve a comprovacao dele');
+    select count(*) into n from public.atend_comprovacoes where corretor_id = corr_b;
+    out := out || extensions.is(n, 0, 'corretor A nao ve comprovacao de B');
+    select count(*) into n from public.atend_ocorrencias where corretor_id = corr_a;
+    out := out || extensions.is(n, 1, 'corretor A ve a ocorrencia dele');
+    select count(*) into n from public.atend_ocorrencias where corretor_id = corr_b;
+    out := out || extensions.is(n, 0, 'corretor A nao ve ocorrencia de B');
+    select count(*) into n from public.atend_eventos where atendimento_id = at_1;
+    out := out || extensions.is(n, 1, 'corretor A ve os eventos do atendimento dele');
+    select count(*) into n from public.atend_eventos where atendimento_id = at_2;
+    out := out || extensions.is(n, 0, 'corretor A nao ve eventos de atendimento alheio');
+    select count(*) into n from public.atend_saida;
+    out := out || extensions.is(n, 0, 'corretor A nao ve atend_saida');
+    select count(*) into n from public.atend_config;
+    out := out || extensions.is(n, 0, 'corretor A nao ve atend_config');
+    out := out || extensions.is((select array_agg(id) from public.atend_corretores where id in (corr_a, corr_b)),
+      array[corr_a], 'corretor A ve so a propria linha em atend_corretores');
+    begin perform public.atend_cfg(); st := 'none';
+    exception when others then st := sqlstate; end;
+    out := out || extensions.is(st, '42501', 'corretor A nao executa atend_cfg()');
     begin insert into public.atend_atendimentos(lead_id, env, origem, status) values (lead_2, 'staging', 'form', 'novo'); st := 'none';
     exception when others then st := sqlstate; end;
     out := out || extensions.is(st, '42501', 'authenticated nao escreve em atend_atendimentos');
+    reset role;
+
+    -- corretor B: convite aberto em at_2 (sem dono)
+    perform set_config('request.jwt.claims', json_build_object('sub', corr_b_uid, 'role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claim.sub', corr_b_uid::text, true);
+    set local role authenticated;
+    select count(*) into n from public.atend_atendimentos where id = at_2;
+    out := out || extensions.is(n, 1, 'corretor B com convite aberto ve o atendimento');
+    select count(*) into n from public.atend_mensagens where atendimento_id = at_2;
+    out := out || extensions.is(n, 0, 'corretor B com convite aberto nao ve as mensagens');
+    reset role;
+    update public.atend_convites set respondido_em = now(), resultado = 'recusou'
+      where atendimento_id = at_2 and corretor_id = corr_b;
+    set local role authenticated;
+    select count(*) into n from public.atend_atendimentos where id = at_2;
+    out := out || extensions.is(n, 0, 'corretor B perde o atendimento depois de recusar');
     reset role;
 
     -- autenticado sem perfil
