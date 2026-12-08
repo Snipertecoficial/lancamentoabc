@@ -69,7 +69,7 @@ begin
     into todos, meus
     from public.atend_eventos e left join pg_temp.t13_ids t on t.id = e.atendimento_id
     where e.id > v_ini and e.criado_em = now();   -- so os eventos desta transacao (o job pode gravar em paralelo)
-  if g is distinct from todos then
+  if (g - 'saidas_paradas') is distinct from todos then   -- saidas_paradas (passo 8, Tarefa 7) e testada no 14
     raise exception 'retorno da varredura (%) nao bate com a trilha (%)', g, todos;
   end if;
   return meus;
