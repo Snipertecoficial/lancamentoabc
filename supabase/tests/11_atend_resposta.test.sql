@@ -19,7 +19,7 @@ declare
   ts timestamptz; ts2 timestamptz; ent jsonb;
 begin
   begin
-    out := out || extensions.plan(59);
+    out := out || extensions.plan(64);
 
     insert into public.atend_corretores(id, nome, whatsapp_e164, ordem) values
       (ca, 'Corretor A11', pa, 1), (cb, 'Corretor B11', pb, 2), (cc, 'Corretor C11', pc, 3);
@@ -95,6 +95,11 @@ begin
     out := out || extensions.is((select respondido_em is null from public.atend_convites where id = conv2), true, 'nao_e_seu: convite segue aberto');
     out := out || extensions.is((select corretor_id is null from public.atend_atendimentos where id = at2), true, 'nao_e_seu: atendimento sem dono');
 
+    -- wamid ja visto em outro convite: ja_respondido sem tocar neste convite (ramo isolado)
+    r := public.atend_responder_convite(conv2, pb, 'aceitar', 'wamid.T11-1');
+    out := out || extensions.is(r->>'resultado', 'ja_respondido', 'wamid ja processado em outro convite: ja_respondido');
+    out := out || extensions.is((select respondido_em is null from public.atend_convites where id = conv2), true, 'wamid repetido: convite segue aberto');
+
     update public.atend_convites set vence_em = now() - interval '1 second' where id = conv2;
     r := public.atend_responder_convite(conv2, pb, 'aceitar', 'wamid.T11-6');
     out := out || extensions.is(r->>'resultado', 'expirou', 'aceitar apos o prazo: expirou');
@@ -111,6 +116,7 @@ begin
     r := public.atend_responder_convite(conv2, pb, 'recusar', 'wamid.T11-8');
     out := out || extensions.is(r->>'resultado', 'recusado', 'recusar: resultado recusado');
     out := out || extensions.is((select resultado from public.atend_convites where id = conv2), 'recusou', 'recusar: convite resultado recusou');
+    out := out || extensions.is((select wa_message_id from public.atend_convites where id = conv2), 'wamid.T11-8', 'recusar: wa_message_id gravado no convite');
     out := out || extensions.is((select count(*)::int from public.atend_ocorrencias where atendimento_id = at2 and corretor_id = cb
       and tipo = 'recusou' and status = 'registrada' and fila_prioritaria = false), 1, 'recusar (ciclo 1): 1 ocorrencia recusou registrada, fora da fila prioritaria');
     out := out || extensions.is((select count(*)::int from public.atend_eventos where atendimento_id = at2 and tipo = 'convite_recusado'), 1, 'recusar: 1 evento convite_recusado');
@@ -127,6 +133,13 @@ begin
     r := public.atend_responder_convite(conv3, pb, 'recusar', 'wamid.T11-9');
     out := out || extensions.is((select count(*)::int from public.atend_ocorrencias where atendimento_id = at2 and corretor_id = cb
       and tipo = 'recusou' and fila_prioritaria), 1, 'recusar (ciclo 2): ocorrencia na fila prioritaria');
+
+    -- convite ja encerrado pela varredura (respondido_em + resultado expirou): corretor tardio recebe expirou
+    insert into public.atend_convites(atendimento_id, corretor_id, ciclo, vence_em, respondido_em, resultado)
+      values (at2, cb, 2, now() - interval '1 second', now(), 'expirou') returning id into conv3;
+    r := public.atend_responder_convite(conv3, pb, 'aceitar', 'wamid.T11-13');
+    out := out || extensions.is(r->>'resultado', 'expirou', 'convite encerrado pela varredura: expirou (nao ja_respondido)');
+    out := out || extensions.is((select corretor_id is null from public.atend_atendimentos where id = at2), true, 'varredura: atendimento segue sem dono');
 
     -- ===== atendimento que nao esta mais distribuindo =====
     r := public.atend_registrar_entrada(jsonb_build_object('env','staging','telefone_e164',ph3,'origem','whatsapp'));
