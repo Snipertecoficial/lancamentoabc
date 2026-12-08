@@ -1,7 +1,13 @@
 -- Distribuicao de leads / Tarefa 6: varredura de prazos (pgTAP).
 -- Self-contained, leaves no data behind: everything happens inside a block that is rolled back.
 -- now() fica parado dentro da transacao: os vencimentos sao simulados com update ... = now() - intervalo.
+-- Contagens e asserções olham so os atendimentos criados pelo teste (pg_temp.t13_ids), entao o teste nao depende de
+-- haver ou nao leads reais. Atencao: enquanto roda (menos de 1 s), a varredura chamada pelo teste trava a linha de
+-- atend_roleta e as linhas reais que estiverem vencidas (o job do cron as pula com skip locked; tudo e revertido).
+-- Como os testes 10 a 12, supoe que nao ha outros corretores ativos alem dos de teste.
 create extension if not exists pgtap with schema extensions;
+
+create temp table if not exists t13_ids (id uuid primary key);
 
 -- descricao do modelo de visao (descreve, nao conclui)
 create or replace function pg_temp.dsc(p_nome text, p_num text, p_print boolean default true,
@@ -27,12 +33,58 @@ language sql as $$
                             'alertas', p_alerta, 'distribuicoes_iniciadas', p_dist, 'encerrados', p_enc);
 $$;
 
--- nova entrada, ainda sem distribuir
+-- roda a varredura e devolve as contagens SO dos atendimentos do teste, lidas da trilha (cada acao contada pela
+-- varredura deixa exatamente um evento identificavel). Confere tambem que o retorno da funcao bate com a trilha
+-- de todos os atendimentos tocados nesta chamada.
+create or replace function pg_temp.varre() returns jsonb
+language plpgsql as $$
+declare
+  v_ini bigint;
+  g jsonb;
+  todos jsonb;
+  meus jsonb;
+begin
+  select coalesce(max(id), 0) into v_ini from public.atend_eventos;
+  g := public.atend_varrer_prazos();
+  select jsonb_build_object(
+      'convites_expirados', count(*) filter (where e.tipo in ('convite_expirado', 'fora_do_horario')),
+      'comprovacoes_vencidas', count(*) filter (where e.tipo in ('comprovacao_sem_efeito', 'comprovacao_em_revisao')
+                                                  or (e.tipo = 'redistribuido' and e.ator = 'sistema')),
+      'ciclos_reiniciados', count(*) filter (where e.tipo = 'ciclo_reiniciado'),
+      'alertas', count(*) filter (where e.tipo = 'alerta_repetido'),
+      'distribuicoes_iniciadas', count(*) filter (where e.tipo = 'distribuicao_retomada'
+                                                    or (e.tipo = 'status_alterado' and e.dados ->> 'para' = 'distribuindo'
+                                                        and e.dados ->> 'de' in ('novo', 'em_conversa'))),
+      'encerrados', count(*) filter (where e.tipo = 'status_alterado' and e.dados ->> 'para' = 'encerrado_auto')),
+    jsonb_build_object(
+      'convites_expirados', count(*) filter (where t.id is not null and e.tipo in ('convite_expirado', 'fora_do_horario')),
+      'comprovacoes_vencidas', count(*) filter (where t.id is not null and (e.tipo in ('comprovacao_sem_efeito', 'comprovacao_em_revisao')
+                                                  or (e.tipo = 'redistribuido' and e.ator = 'sistema'))),
+      'ciclos_reiniciados', count(*) filter (where t.id is not null and e.tipo = 'ciclo_reiniciado'),
+      'alertas', count(*) filter (where t.id is not null and e.tipo = 'alerta_repetido'),
+      'distribuicoes_iniciadas', count(*) filter (where t.id is not null and (e.tipo = 'distribuicao_retomada'
+                                                    or (e.tipo = 'status_alterado' and e.dados ->> 'para' = 'distribuindo'
+                                                        and e.dados ->> 'de' in ('novo', 'em_conversa')))),
+      'encerrados', count(*) filter (where t.id is not null and e.tipo = 'status_alterado' and e.dados ->> 'para' = 'encerrado_auto'))
+    into todos, meus
+    from public.atend_eventos e left join pg_temp.t13_ids t on t.id = e.atendimento_id
+    where e.id > v_ini and e.criado_em = now();   -- so os eventos desta transacao (o job pode gravar em paralelo)
+  if g is distinct from todos then
+    raise exception 'retorno da varredura (%) nao bate com a trilha (%)', g, todos;
+  end if;
+  return meus;
+end $$;
+
+-- nova entrada, ainda sem distribuir (o id entra no escopo do teste)
 create or replace function pg_temp.ent(p_fone text, p_nome text, p_origem text default 'whatsapp') returns uuid
-language sql as $$
-  select (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', p_fone, 'nome', p_nome,
-                                                            'origem', p_origem)) ->> 'atendimento_id')::uuid;
-$$;
+language plpgsql as $$
+declare v uuid;
+begin
+  v := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', p_fone, 'nome', p_nome,
+                                                          'origem', p_origem)) ->> 'atendimento_id')::uuid;
+  insert into pg_temp.t13_ids values (v);
+  return v;
+end $$;
 
 create or replace function pg_temp.msg(p_at uuid, p_autor text, p_wa text) returns void
 language sql as $$
@@ -40,9 +92,12 @@ language sql as $$
     'direcao', case when p_autor = 'lead' then 'entrada' else 'saida' end, 'autor', p_autor, 'texto', 'oi', 'wa_message_id', p_wa));
 $$;
 
--- libera os corretores de teste: fecha convites e comprovacoes abertos
+-- libera os corretores de teste: fecha convites e comprovacoes abertos. Como ninguem e chamado em seguida (nao e
+-- uma recusa de verdade), tira os leads do teste sem dono do caminho da retomada na abertura (passo 4b).
 create or replace function pg_temp.limpa() returns void
 language sql as $$
+  update public.atend_atendimentos set distribuir_em = null
+    where id in (select id from pg_temp.t13_ids) and corretor_id is null and status in ('distribuindo', 'prioritario');
   update public.atend_convites set respondido_em = now(), resultado = 'recusou'
     where respondido_em is null and corretor_id in (select id from public.atend_corretores where nome like '% T13');
   update public.atend_comprovacoes set decisao = 'aprovada', decidido_em = now()
@@ -64,10 +119,10 @@ declare
   pg text := '+5511900013901';
   r jsonb; conv uuid; comp uuid; amanha text; abre timestamptz; ev text;
   at1 uuid; at2 uuid; at3 uuid; at4 uuid; at5 uuid; at6 uuid; at7 uuid; at8 uuid; at9 uuid; at10 uuid;
-  at11 uuid; at12 uuid; at13 uuid; at14 uuid; at15 uuid;
+  at11 uuid; at12 uuid; at13 uuid; at14 uuid; at15 uuid; at16 uuid; at17 uuid;
 begin
   begin
-    out := out || extensions.plan(92);
+    out := out || extensions.plan(106);
 
     insert into public.atend_corretores(id, nome, whatsapp_e164, ordem) values
       (ca, 'Corretor A T13', pa, 1), (cb, 'Corretor B T13', pb, 2), (cc, 'Corretor C T13', pc, 3),
@@ -85,7 +140,7 @@ begin
     conv := (r->>'convite_id')::uuid;
     out := out || extensions.is((r->>'corretor_id')::uuid, ca, 'preparo: convite do lead 1 vai para A');
     update public.atend_convites set vence_em = now() - interval '1 second' where id = conv;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(1), 'convite vencido: convites_expirados = 1, demais 0');
     out := out || extensions.is((select resultado || '/' || (respondido_em = now())::text from public.atend_convites where id = conv),
       'expirou/true', 'convite vencido: resultado expirou, respondido_em = now()');
@@ -100,7 +155,7 @@ begin
       jsonb_build_object('convite_id', conv, 'corretor_id', ca, 'ciclo', 1), 'evento convite_expirado so com ids');
     r := public.atend_responder_convite(conv, pa, 'aceitar', 'wamid.T13-late1');
     out := out || extensions.is(r->>'resultado', 'expirou', 'toque tardio de A depois da varredura: expirou');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'convite: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'convite: segunda varredura com tudo 0');
     out := out || extensions.is((select count(*)::int from public.atend_ocorrencias where atendimento_id = at1), 1,
       'convite: segunda varredura nao duplica ocorrencia');
     out := out || extensions.is((select count(*)::int from public.atend_convites where atendimento_id = at1), 2,
@@ -112,7 +167,7 @@ begin
     out := out || extensions.is(r->>'resultado', 'aceito', 'preparo: B aceita o lead 1');
     select id into comp from public.atend_comprovacoes where atendimento_id = at1;
     update public.atend_comprovacoes set vence_em = now() - interval '1 second' where id = comp;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(0, 1), 'comprovacao vencida sem arquivo: comprovacoes_vencidas = 1');
     out := out || extensions.is((select tipo || '/' || status || '/' || corretor_id::text || '/' || comprovacao_id::text || '/' || prazo_s
         || '/' || (tempo_resposta_s is null)::text from public.atend_ocorrencias where atendimento_id = at1 and tipo = 'nao_confirmou'),
@@ -130,7 +185,7 @@ begin
       jsonb_build_object('tipo', 'nao_confirmou', 'corretor_id', cb), 'alerta_gestor nao_confirmou na saida, so ids e enums');
     out := out || extensions.is((select decisao is null and decidido_em = now() from public.atend_comprovacoes where id = comp), true,
       'sem arquivo: comprovacao encerrada pela varredura, sem decisao');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'sem arquivo: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'sem arquivo: segunda varredura com tudo 0');
     out := out || extensions.is((select count(*)::int from public.atend_ocorrencias where atendimento_id = at1 and tipo = 'nao_confirmou'), 1,
       'sem arquivo: segunda varredura nao duplica nao_confirmou');
     perform pg_temp.limpa();
@@ -147,7 +202,7 @@ begin
     perform public.atend_assumir(at2, cd);
     reset role;
     update public.atend_comprovacoes set vence_em = now() - interval '1 second' where id = comp;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(0, 1), 'comprovacao de dono antigo: tratada uma vez');
     out := out || extensions.is((select count(*)::int from public.atend_ocorrencias where atendimento_id = at2), 0,
       'dono mudou: nenhuma nao_confirmou');
@@ -158,7 +213,7 @@ begin
       'dono mudou: comprovacao antiga encerrada sem decisao');
     out := out || extensions.is((select dados from public.atend_eventos where atendimento_id = at2 and tipo = 'comprovacao_sem_efeito'),
       jsonb_build_object('comprovacao_id', comp), 'evento comprovacao_sem_efeito so com id');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'dono mudou: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'dono mudou: segunda varredura com tudo 0');
     perform pg_temp.limpa();
 
     -- ===== 4. comprovacao vencida com arquivo duvidoso / invalido =====
@@ -174,7 +229,7 @@ begin
     r := public.atend_registrar_comprovacao(pb, 'prints/t13-5.jpg', pg_temp.dsc('Ugo', null, false));
     out := out || extensions.is(r->>'resultado_auto', 'invalido', 'preparo: print invalido de B no prazo');
     update public.atend_comprovacoes set vence_em = now() - interval '1 second' where atendimento_id in (at3, at4);
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(0, 2), 'com arquivo: comprovacoes_vencidas = 2');
     out := out || extensions.is((select count(*)::int from public.atend_ocorrencias where atendimento_id = at3), 0, 'duvidoso: nenhuma ocorrencia');
     out := out || extensions.is((select string_agg(tipo || '/' || status, ',') from public.atend_ocorrencias where atendimento_id = at4),
@@ -188,7 +243,7 @@ begin
       'evento comprovacao_em_revisao so com id e enum');
     out := out || extensions.is((select decisao is null and decidido_em is null from public.atend_comprovacoes where atendimento_id = at3), true,
       'duvidoso: comprovacao segue aberta para o gestor');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'com arquivo: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'com arquivo: segunda varredura com tudo 0');
     out := out || extensions.is((select count(*)::int from public.atend_eventos where atendimento_id in (at3, at4) and tipo = 'comprovacao_em_revisao'), 2,
       'comprovacao_em_revisao emitido uma vez por comprovacao');
     perform pg_temp.limpa();
@@ -200,16 +255,16 @@ begin
     perform pg_temp.limpa();
     update public.atend_atendimentos set status = 'prioritario', prioritario = true, proximo_ciclo_em = now() - interval '1 second' where id = at5;
     update public.atend_roleta set ultimo_corretor_id = cd;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(0, 0, 1), 'pausa vencida no ciclo 1: ciclos_reiniciados = 1');
     out := out || extensions.is((select ciclo || '/' || status || '/' || (proximo_ciclo_em is null)::text from public.atend_atendimentos where id = at5),
       '2/distribuindo/true', 'ciclo 2, distribuindo, pausa limpa');
     select id into conv from public.atend_convites where atendimento_id = at5 and respondido_em is null;
     out := out || extensions.is((select corretor_id::text || '/' || ciclo from public.atend_convites where id = conv), ca::text || '/2',
       'novo convite do ciclo 2 (A pode ser chamado de novo)');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'ciclo: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'ciclo: segunda varredura com tudo 0');
     update public.atend_convites set vence_em = now() - interval '1 second' where id = conv;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(1), 'convite do ciclo 2 vencido: convites_expirados = 1');
     out := out || extensions.is((select fila_prioritaria from public.atend_ocorrencias where atendimento_id = at5 and tipo = 'nao_aceitou'), true,
       'ocorrencia do ciclo 2 com fila_prioritaria = true');
@@ -221,12 +276,12 @@ begin
     at6 := pg_temp.ent('+5511933360006', 'Ines Prado', 'meta');
     update public.atend_atendimentos set status = 'prioritario', prioritario = true, ciclo = 3,
       proximo_ciclo_em = now() - interval '1 second', ultimo_alerta_em = now() - interval '14 minutes' where id = at6;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(), 'ciclo 3 esgotado, alerta ha 14 min: tudo 0');
     out := out || extensions.is((select count(*)::int from public.atend_saida where atendimento_id = at6 and template = 'alerta_gestor'), 0,
       'ciclo 3: sem alerta antes de 15 min');
     update public.atend_atendimentos set ultimo_alerta_em = now() - interval '16 minutes' where id = at6;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(0, 0, 0, 1), 'ciclo 3, alerta ha 16 min: alertas = 1');
     out := out || extensions.is((select parametros from public.atend_saida where atendimento_id = at6 and destino = pg and template = 'alerta_gestor'),
       jsonb_build_object('tipo', 'sem_aceite_repetido', 'ciclo', 3), 'um alerta_gestor repetido, so enums');
@@ -234,7 +289,7 @@ begin
     out := out || extensions.is((select ciclo || '/' || status from public.atend_atendimentos where id = at6), '3/prioritario',
       'ciclo 3: segue prioritario, sem novo ciclo');
     out := out || extensions.is((select count(*)::int from public.atend_convites where atendimento_id = at6), 0, 'ciclo 3: nenhum convite novo');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'ciclo 3: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'ciclo 3: segunda varredura com tudo 0');
     out := out || extensions.is((select count(*)::int from public.atend_saida where atendimento_id = at6 and template = 'alerta_gestor'), 1,
       'ciclo 3: segunda varredura nao repete o alerta');
 
@@ -245,7 +300,7 @@ begin
     update public.atend_atendimentos set distribuir_em = now() - interval '1 second' where id = at7;
     at8 := pg_temp.ent('+5511933360008', 'Paula Dias', 'form');
     update public.atend_atendimentos set distribuir_em = now() - interval '1 second' where id = at8;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(0, 0, 0, 0, 2), 'distribuir_em vencido: distribuicoes_iniciadas = 2');
     out := out || extensions.is((select status || '/' || ciclo from public.atend_atendimentos where id = at7), 'distribuindo/1',
       'em_conversa vira distribuindo no ciclo 1');
@@ -256,7 +311,7 @@ begin
       jsonb_build_object('motivo', 'form_sem_resposta'), 'form sem resposta: motivo form_sem_resposta no evento');
     out := out || extensions.is((select count(*)::int from public.atend_eventos where atendimento_id = at7 and tipo = 'distribuicao_pedida'), 0,
       'lead que respondeu: sem evento form_sem_resposta');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'distribuir_em: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'distribuir_em: segunda varredura com tudo 0');
     perform pg_temp.limpa();
 
     -- ===== 8. silencio do lead =====
@@ -270,7 +325,7 @@ begin
     perform pg_temp.msg(at10, 'ia', 'wamid.T13-10b');
     update public.atend_mensagens set criado_em = now() - interval '11 minutes' where atendimento_id = at10 and autor = 'lead';
     update public.atend_mensagens set criado_em = now() - interval '12 minutes' where atendimento_id = at10 and autor = 'ia';
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(), 'silencio: so agenda a distribuicao (nenhuma contagem)');
     out := out || extensions.is((select distribuir_em from public.atend_atendimentos where id = at9), now(),
       'silencio de 11 min apos resposta da IA: distribuir_em = agora (horario aberto)');
@@ -278,7 +333,7 @@ begin
       jsonb_build_object('motivo', 'silencio'), 'silencio: evento distribuicao_pedida com motivo silencio');
     out := out || extensions.is((select distribuir_em is null from public.atend_atendimentos where id = at10), true,
       'IA falou antes da ultima mensagem do lead: nao distribui');
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(0, 0, 0, 0, 1), 'silencio: a varredura seguinte inicia a distribuicao');
     out := out || extensions.is((select status from public.atend_atendimentos where id = at9), 'distribuindo', 'silencio: distribuindo');
     out := out || extensions.is((select count(*)::int from public.atend_eventos where atendimento_id = at9 and tipo = 'distribuicao_pedida'), 1,
@@ -290,17 +345,22 @@ begin
     at12 := pg_temp.ent('+5511933360012', 'Ugo Lima');
     update public.atend_atendimentos set ultima_atividade_em = now() - interval '31 days' where id = at11;
     update public.atend_atendimentos set ultima_atividade_em = now() - interval '29 days' where id = at12;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(0, 0, 0, 0, 0, 1), '31 dias sem atividade: encerrados = 1');
     out := out || extensions.is((select status from public.atend_atendimentos where id = at11), 'encerrado_auto', '31 dias: encerrado_auto');
     out := out || extensions.is((select status from public.atend_atendimentos where id = at12), 'novo', '29 dias: segue aberto');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'encerramento: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'encerramento: segunda varredura com tudo 0');
 
-    -- ===== 10. fora do horario de operacao =====
+    -- ===== 10. fora do horario de operacao: pausa no ciclo 2 e retomada na abertura =====
     update public.atend_roleta set ultimo_corretor_id = cd;
     at13 := pg_temp.ent('+5511933360013', 'Vania Cruz', 'meta');
-    r := public.atend_iniciar_distribuicao(at13);
-    conv := (r->>'convite_id')::uuid;
+    update public.atend_atendimentos set status = 'prioritario', prioritario = true, ciclo = 1,
+      proximo_ciclo_em = now() - interval '1 second' where id = at13;
+    r := pg_temp.varre();
+    out := out || extensions.is(r, pg_temp.cnt(0, 0, 1), 'preparo: lead 13 entra no ciclo 2');
+    select id into conv from public.atend_convites where atendimento_id = at13 and respondido_em is null;
+    out := out || extensions.is((select corretor_id::text || '/' || ciclo from public.atend_convites where id = conv), ca::text || '/2',
+      'preparo: convite do ciclo 2 vai para A');
     at14 := pg_temp.ent('+5511933360014', 'Wagner Sa', 'meta');
     update public.atend_atendimentos set status = 'prioritario', prioritario = true, ciclo = 1,
       proximo_ciclo_em = now() - interval '1 second' where id = at14;
@@ -311,7 +371,7 @@ begin
     abre := (((now() at time zone 'America/Sao_Paulo')::date + 1) + time '08:00') at time zone 'America/Sao_Paulo';
     update public.atend_config set horario_operacao = jsonb_build_object(amanha, jsonb_build_array(jsonb_build_array('08:00', '18:00')));
     update public.atend_convites set vence_em = now() - interval '1 second' where id = conv;
-    r := public.atend_varrer_prazos();
+    r := pg_temp.varre();
     out := out || extensions.is(r, pg_temp.cnt(1), 'fora do horario: so o convite vencido e fechado');
     out := out || extensions.is((select resultado || '/' || (respondido_em = now())::text from public.atend_convites where id = conv), 'expirou/true',
       'fora do horario: convite fechado como expirou');
@@ -320,18 +380,56 @@ begin
       'fora do horario: nenhum convite novo');
     out := out || extensions.is((select distribuir_em from public.atend_atendimentos where id = at13), abre,
       'fora do horario: distribuir_em = proxima abertura (amanha 08:00)');
-    out := out || extensions.is((select status from public.atend_atendimentos where id = at13), 'novo',
-      'fora do horario: volta para novo (sem mensagem do lead) e o passo 4 retoma na abertura');
+    out := out || extensions.is((select ciclo || '/' || status || '/' || (proximo_ciclo_em is null)::text from public.atend_atendimentos where id = at13),
+      '2/distribuindo/true', 'fora do horario: pausa mantem ciclo 2 e status (nao volta ao ciclo 1)');
     out := out || extensions.is((select dados from public.atend_eventos where atendimento_id = at13 and tipo = 'fora_do_horario'),
-      jsonb_build_object('convite_id', conv, 'corretor_id', ca, 'ciclo', 1), 'evento fora_do_horario so com ids');
+      jsonb_build_object('convite_id', conv, 'corretor_id', ca, 'ciclo', 2), 'evento fora_do_horario so com ids');
     out := out || extensions.is((select ciclo || '/' || status from public.atend_atendimentos where id = at14), '1/prioritario',
       'fora do horario: ciclo nao reinicia');
     out := out || extensions.is((select status from public.atend_atendimentos where id = at15), 'novo',
       'fora do horario: distribuicao agendada nao inicia');
     r := public.atend_responder_convite(conv, pa, 'aceitar', 'wamid.T13-late10');
     out := out || extensions.is(r->>'resultado', 'expirou', 'toque tardio fora do horario: expirou');
-    out := out || extensions.is(public.atend_varrer_prazos(), pg_temp.cnt(), 'fora do horario: segunda varredura com tudo 0');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'fora do horario: segunda varredura com tudo 0');
+
+    -- abertura: os leads 14 e 15 saem do caminho; o 13 retoma no ciclo 2, sem alerta falso
     update public.atend_config set horario_operacao = null;
+    update public.atend_atendimentos set status = 'concluido' where id in (at14, at15);
+    update public.atend_atendimentos set distribuir_em = now() - interval '1 second' where id = at13;
+    r := pg_temp.varre();
+    out := out || extensions.is(r, pg_temp.cnt(0, 0, 0, 0, 1), 'abertura: distribuicoes_iniciadas = 1 (retomada)');
+    out := out || extensions.is((select ciclo || '/' || status from public.atend_atendimentos where id = at13), '2/distribuindo',
+      'abertura: segue no ciclo 2');
+    out := out || extensions.is((select corretor_id::text || '/' || ciclo from public.atend_convites where atendimento_id = at13 and respondido_em is null),
+      cb::text || '/2', 'abertura: convite para B no ciclo 2 (A ja foi chamado neste ciclo)');
+    out := out || extensions.is((select count(*)::int from public.atend_eventos where atendimento_id = at13 and tipo = 'ciclo_sem_aceite')
+        + (select count(*)::int from public.atend_saida where atendimento_id = at13 and template = 'alerta_gestor'), 0,
+      'abertura: nenhum ciclo_sem_aceite nem alerta_gestor falso');
+    out := out || extensions.is((select dados from public.atend_eventos where atendimento_id = at13 and tipo = 'distribuicao_retomada'),
+      jsonb_build_object('ciclo', 2), 'evento distribuicao_retomada so com o ciclo');
+    out := out || extensions.is(pg_temp.varre(), pg_temp.cnt(), 'abertura: segunda varredura com tudo 0');
+
+    -- ===== 11. comprovacao encerrada pela varredura nao esconde outra ainda em revisao =====
+    perform pg_temp.limpa();
+    update public.atend_roleta set ultimo_corretor_id = cd;
+    at16 := pg_temp.ent('+5511933360016', 'Yara Dias', 'meta');
+    r := public.atend_iniciar_distribuicao(at16);
+    r := public.atend_responder_convite((r->>'convite_id')::uuid, pa, 'aceitar', 'wamid.T13-16');
+    r := public.atend_registrar_comprovacao(pa, 'prints/t13-16a.jpg', pg_temp.dsc('Yara', null, true, true, false));
+    out := out || extensions.is(r->>'resultado_auto', 'duvidoso', 'preparo: print duvidoso de A no lead 16 (em revisao)');
+    update public.atend_comprovacoes set pedida_em = now() - interval '5 minutes' where atendimento_id = at16;
+    update public.atend_roleta set ultimo_corretor_id = cd;
+    at17 := pg_temp.ent('+5511933360017', 'Zeca Lins', 'meta');
+    r := public.atend_iniciar_distribuicao(at17);
+    r := public.atend_responder_convite((r->>'convite_id')::uuid, pa, 'aceitar', 'wamid.T13-17');
+    out := out || extensions.is(r->>'resultado', 'aceito', 'preparo: A aceita o lead 17');
+    update public.atend_comprovacoes set vence_em = now() - interval '1 second' where atendimento_id = at17;
+    r := pg_temp.varre();
+    out := out || extensions.is(r, pg_temp.cnt(0, 1), 'lead 17 sem arquivo: comprovacao encerrada pela varredura');
+    r := public.atend_registrar_comprovacao(pa, 'prints/t13-16b.jpg', pg_temp.dsc('Yara', null));
+    out := out || extensions.is((r->>'resultado_auto') || '/' || (r->>'atendimento_id'), 'valido/' || at16::text,
+      'novo print de A cai na comprovacao em revisao do lead 16, nao na encerrada do 17');
+    out := out || extensions.is((select status from public.atend_atendimentos where id = at16), 'comprovado', 'lead 16 comprovado');
 
     -- ===== job, permissoes e LGPD =====
     out := out || extensions.is((select count(*)::int from cron.job where jobname = 'atend-varrer-prazos' and schedule = '5 seconds'), 1,
@@ -344,11 +442,17 @@ begin
         and p.prosecdef and p.proconfig = array['search_path=""']
       from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'atend_varrer_prazos'),
       true, 'atend_varrer_prazos: so service_role, security definer, search_path vazio');
+    out := out || extensions.is((select not has_function_privilege('anon', p.oid, 'execute')
+        and not has_function_privilege('authenticated', p.oid, 'execute')
+        and has_function_privilege('service_role', p.oid, 'execute')
+        and p.prosecdef and p.proconfig = array['search_path=""']
+      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'atend_registrar_comprovacao'),
+      true, 'atend_registrar_comprovacao: so service_role, security definer, search_path vazio');
     select string_agg(dados::text, ' ') into ev from public.atend_eventos
-      where atendimento_id in (at1, at2, at3, at4, at5, at6, at7, at8, at9, at10, at11, at12, at13, at14, at15);
+      where atendimento_id in (select id from pg_temp.t13_ids);
     select ev || ' ' || string_agg(parametros::text, ' ') into ev from public.atend_saida
-      where template = 'alerta_gestor' and atendimento_id in (at1, at2, at3, at4, at5, at6, at7, at8, at9, at10, at11, at12, at13, at14, at15);
-    out := out || extensions.is(ev ~ '(Rita|Sara|Tina|Ugo|Vera|Ines|Olga|Paula|Rosa|Suely|Tais|Vania|Wagner|Xenia|5511933360|prints/)', false,
+      where template = 'alerta_gestor' and atendimento_id in (select id from pg_temp.t13_ids);
+    out := out || extensions.is(ev ~ '(Rita|Sara|Tina|Ugo|Vera|Ines|Olga|Paula|Rosa|Suely|Tais|Vania|Wagner|Xenia|Yara|Zeca|5511933360|prints/)', false,
       'LGPD: eventos e alertas sem nome, telefone nem arquivo do lead');
 
     out := out || array(select * from extensions.finish());
