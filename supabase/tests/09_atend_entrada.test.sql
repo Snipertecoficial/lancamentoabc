@@ -11,10 +11,12 @@ declare
   ph2 text := '+5511922220002';  -- volta apos 10 dias
   ph3 text := '+5511922220003';  -- volta apos 40 dias
   ph4 text := '+5511922220004';  -- formulario
-  r jsonb; r2 jsonb; at1 uuid; atf uuid; v_nome text; lead2 uuid; lead3 uuid; n int; s text; ts timestamptz;
+  ph5 text := '+5511922220005';  -- dono anterior inativo
+  corr_off uuid := '00000000-0000-0000-0000-0000000009b2';
+  r jsonb; r2 jsonb; at1 uuid; atf uuid; v_nome text; v_ini time; v_fim text; at_old uuid; lead5 uuid; lead2 uuid; lead3 uuid; n int; s text; ts timestamptz;
 begin
   begin
-    out := out || extensions.plan(42);
+    out := out || extensions.plan(50);
 
     insert into public.atend_corretores(id, nome, whatsapp_e164, ordem)
       values (corr, 'Corretor Teste 9', '+5511900009001', 1);
@@ -32,6 +34,11 @@ begin
     select codigo_site into s from public.atend_atendimentos where id = at1;
     out := out || extensions.is(s, 'a1b2c3', 'codigo do site gravado');
 
+    out := out || extensions.throws_ok($q$select public.atend_registrar_entrada('{"telefone_e164":"+5511922220098","origem":"form"}'::jsonb)$q$,
+      '22023', null, 'entrada sem env e recusada com 22023');
+    out := out || extensions.throws_ok($q$select public.atend_registrar_entrada('{"env":"staging","telefone_e164":"+5511922220098"}'::jsonb)$q$,
+      '22023', null, 'entrada sem origem e recusada com 22023');
+
     -- mesma entrada, outra origem
     r2 := public.atend_registrar_entrada(jsonb_build_object('env','staging','telefone_e164',ph1,'origem','form'));
     out := out || extensions.is(r2->>'rota', 'ja_aberto', 'repetida: rota ja_aberto');
@@ -47,7 +54,8 @@ begin
     -- volta ao mesmo corretor (10 dias)
     lead2 := public.record_lead('staging', ph2, ph2, 'Joana Souza', null, null, null, null);
     insert into public.atend_atendimentos(lead_id, env, origem, status, corretor_id, ultima_atividade_em, concluido_em)
-      values (lead2, 'staging', 'whatsapp', 'concluido', corr, now() - interval '10 days', now() - interval '10 days');
+      values (lead2, 'staging', 'whatsapp', 'concluido', corr, now() - interval '10 days', now() - interval '10 days')
+      returning id into at_old;
     r := public.atend_registrar_entrada(jsonb_build_object('env','staging','telefone_e164',ph2,'origem','whatsapp'));
     out := out || extensions.is(r->>'rota', 'mesmo_corretor', '10 dias: rota mesmo_corretor');
     out := out || extensions.is((r->>'corretor_id')::uuid, corr, '10 dias: corretor_id igual ao anterior');
@@ -72,6 +80,23 @@ begin
     out := out || extensions.is(r->>'rota', 'nova', '40 dias: rota nova (roleta)');
     select status into s from public.atend_atendimentos where id = (r->>'atendimento_id')::uuid;
     out := out || extensions.is(s, 'novo', '40 dias: status novo');
+
+    -- dono anterior inativo: nao volta ao mesmo corretor
+    insert into public.atend_corretores(id, nome, whatsapp_e164, ordem, ativo)
+      values (corr_off, 'Corretor Inativo 9', '+5511900009002', 2, false);
+    lead5 := public.record_lead('staging', ph5, ph5, 'Rita Alves', null, null, null, null);
+    insert into public.atend_atendimentos(lead_id, env, origem, status, corretor_id, ultima_atividade_em, concluido_em)
+      values (lead5, 'staging', 'whatsapp', 'concluido', corr_off, now() - interval '5 days', now() - interval '5 days');
+    r := public.atend_registrar_entrada(jsonb_build_object('env','staging','telefone_e164',ph5,'origem','whatsapp'));
+    out := out || extensions.is(r->>'rota', 'nova', 'dono anterior inativo: rota nova');
+
+    -- mensagem em atendimento encerrado: grava, mas nao renova atividade nem muda status
+    r := public.atend_registrar_mensagem(jsonb_build_object('atendimento_id', at_old, 'wa_message_id','wamid.T9-old',
+           'direcao','entrada','autor','lead','tipo','texto','texto','oi'));
+    out := out || extensions.is((r->>'inserida')::boolean, true, 'mensagem em atendimento encerrado e gravada');
+    select status, ultima_atividade_em into s, ts from public.atend_atendimentos where id = at_old;
+    out := out || extensions.is(s, 'concluido', 'mensagem em atendimento encerrado nao muda o status');
+    out := out || extensions.ok(ts < now() - interval '9 days', 'mensagem em atendimento encerrado nao renova ultima_atividade_em');
 
     -- mensagens
     r := public.atend_registrar_mensagem(jsonb_build_object('atendimento_id', at1, 'wa_message_id','wamid.T9-1',
@@ -124,15 +149,20 @@ begin
       '2026-12-09 10:00:00-03'::timestamptz, 'dentro do horario: devolve o proprio instante');
     out := out || extensions.is(public.atend_em_horario(null, now()), true, 'disponibilidade nula = sempre');
 
-    -- janela que exclui "agora": proxima abertura e futura e e o que a funcao grava
-    update public.atend_config set horario_operacao =
-      '{"seg":[["03:00","03:01"]],"ter":[["03:00","03:01"]],"qua":[["03:00","03:01"]],"qui":[["03:00","03:01"]],"sex":[["03:00","03:01"]],"sab":[["03:00","03:01"]],"dom":[["03:00","03:01"]]}'::jsonb;
+    -- janela de 1 h que comeca 2 h adiante (nunca contem agora): a proxima abertura e futura e e o que a funcao grava
+    v_ini := (now() at time zone 'America/Sao_Paulo')::time + interval '2 hours';
+    v_fim := case when v_ini + interval '1 hour' < v_ini then '24:00' else to_char(v_ini + interval '1 hour', 'HH24:MI') end;
+    update public.atend_config set horario_operacao = (
+      select jsonb_object_agg(d, jsonb_build_array(jsonb_build_array(to_char(v_ini, 'HH24:MI'), v_fim)))
+      from unnest(array['dom','seg','ter','qua','qui','sex','sab']) d);
     r := public.atend_pedir_distribuicao(at1, 'pediu_humano');
     ts := (r->>'distribuir_em')::timestamptz;
     out := out || extensions.is(ts, public.atend_proxima_abertura(now()), 'pedir_distribuicao fora do horario grava a proxima abertura');
     out := out || extensions.ok(ts > now(), 'fora do horario: distribuir_em no futuro');
     out := out || extensions.is((select pediu_humano from public.atend_atendimentos where id = at1), true,
       'pediu_humano marca o atendimento');
+    r2 := public.atend_pedir_distribuicao(at1, 'silencio');
+    out := out || extensions.is((r2->>'distribuir_em')::timestamptz, ts, 'chamada repetida devolve o mesmo distribuir_em');
 
     -- sem horario de operacao: distribui agora; chamada repetida nao empurra o prazo
     update public.atend_config set horario_operacao = null;
@@ -140,6 +170,8 @@ begin
     out := out || extensions.is((r->>'distribuir_em')::timestamptz, now(), 'sem horario de operacao: distribuir_em = agora');
     select distribuir_em into ts from public.atend_atendimentos where id = atf;
     out := out || extensions.is(ts, now(), 'distribuir_em gravado no atendimento (substitui o prazo do form)');
+    r2 := public.atend_pedir_distribuicao(atf, 'silencio');
+    out := out || extensions.is((r2->>'distribuir_em')::timestamptz, ts, 'segunda chamada com prazo vencido nao empurra distribuir_em');
     select count(*) into n from public.atend_eventos where atendimento_id = atf and tipo = 'distribuicao_pedida'
       and dados->>'motivo' = 'interesse_claro';
     out := out || extensions.is(n, 1, 'pedido de distribuicao deixa evento com o motivo');
