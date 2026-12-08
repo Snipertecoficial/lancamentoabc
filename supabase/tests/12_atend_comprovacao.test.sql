@@ -51,11 +51,12 @@ declare
   pb text := '+5511900012002';
   pc text := '+5511900012003';
   r jsonb; r2 jsonb; at1 uuid; at2 uuid; at3 uuid; at4 uuid; at5 uuid; at6 uuid; at7 uuid; at8 uuid; at9 uuid;
+  at10 uuid; at11 uuid; at12 uuid; at13 uuid; at14 uuid; comp14 uuid;
   comp uuid; comp4 uuid; comp5 uuid; comp6 uuid; comp7 uuid; occ3 uuid; occ7 uuid; conv8 uuid; falha uuid;
   s text; n int; ev text;
 begin
   begin
-    out := out || extensions.plan(93);
+    out := out || extensions.plan(109);
 
     insert into public.atend_corretores(id, nome, whatsapp_e164, ordem) values
       (ca, 'Corretor A12', pa, 1), (cb, 'Corretor B12', pb, 2), (cc, 'Corretor C12', pc, 3);
@@ -298,6 +299,69 @@ begin
     out := out || extensions.is((select tipo || '/' || status || '/' || corretor_id::text || '/' || revisor_id::text || '/' || observacao
       from public.atend_ocorrencias where id = falha), 'falha_atendimento/confirmada/' || cc::text || '/' || ug::text || '/demorou',
       'falha: ocorrencia falha_atendimento confirmada, do dono, pelo gestor');
+
+    -- ===== correcao 1: dono atual, prazo da primeira imagem, comprovado_em =====
+    -- imagem do corretor antigo depois do gestor assumir
+    at10 := pg_temp.mkat('Gil Nunes', '+5511933350010', 2);
+    perform pg_temp.sess(ug);
+    set local role authenticated;
+    perform public.atend_assumir(at10, cc);
+    reset role;
+    r := public.atend_registrar_comprovacao(pb, 'prints/t12-10.jpg', pg_temp.dsc('Gil', null, false));
+    out := out || extensions.is(r, '{"sem_comprovacao_aberta": true}'::jsonb, 'imagem do corretor antigo apos assumir: sem_comprovacao_aberta');
+    out := out || extensions.is((select count(*)::int from public.atend_ocorrencias where atendimento_id = at10), 0, 'corretor antigo: nenhuma ocorrencia');
+    out := out || extensions.is((select status || '/' || corretor_id::text from public.atend_atendimentos where id = at10), 'aceito/' || cc::text,
+      'corretor antigo: atendimento segue com o novo dono');
+    out := out || extensions.is((select storage_path is null and recebida_em is null from public.atend_comprovacoes where atendimento_id = at10), true,
+      'corretor antigo: nada gravado na comprovacao');
+
+    -- primeira imagem fora do prazo: nada gravado
+    at11 := pg_temp.mkat('Hugo Reis', '+5511933350011', 1);
+    update public.atend_comprovacoes set vence_em = now() - interval '1 second' where atendimento_id = at11;
+    r := public.atend_registrar_comprovacao(pa, 'prints/t12-11.jpg', pg_temp.dsc('Hugo', null));
+    out := out || extensions.is(r, '{"sem_comprovacao_aberta": true, "motivo": "fora_do_prazo"}'::jsonb, 'primeira imagem apos o prazo: fora_do_prazo');
+    out := out || extensions.is((select storage_path is null and recebida_em is null and resultado_auto is null and decisao is null
+      from public.atend_comprovacoes where atendimento_id = at11), true, 'fora_do_prazo: nada gravado na comprovacao');
+    out := out || extensions.is((select count(*)::int from public.atend_eventos where atendimento_id = at11 and tipo = 'comprovacao_recebida'), 0,
+      'fora_do_prazo: nenhum evento comprovacao_recebida');
+    out := out || extensions.is((select status from public.atend_atendimentos where id = at11), 'aceito', 'fora_do_prazo: atendimento segue aceito');
+
+    update public.atend_comprovacoes set decisao = 'rejeitada', decidido_em = now() where atendimento_id = at11;  -- evita duas abertas do mesmo corretor no mesmo instante
+
+    -- reenvio depois do prazo, com primeira imagem no prazo: aceito
+    at12 := pg_temp.mkat('Iara Melo', '+5511933350012', 1);
+    r := public.atend_registrar_comprovacao(pa, 'prints/t12-12a.jpg', pg_temp.dsc('Iara', null, true, true, false));
+    out := out || extensions.is(r->>'resultado_auto', 'duvidoso', 'preparo: primeira imagem no prazo e duvidosa');
+    update public.atend_comprovacoes set vence_em = now() - interval '1 second' where atendimento_id = at12;
+    r := public.atend_registrar_comprovacao(pa, 'prints/t12-12b.jpg', pg_temp.dsc('Iara', null));
+    out := out || extensions.is(r->>'resultado_auto', 'valido', 'reenvio apos o prazo (primeira imagem no prazo): aceito e valido');
+    out := out || extensions.is((select status from public.atend_atendimentos where id = at12), 'comprovado', 'reenvio apos o prazo: comprovado');
+
+    -- print valido depois de cliente_respondeu: comprovado_em gravado, status nao regride
+    at13 := pg_temp.mkat('Jose Lima', '+5511933350013', 1);
+    perform pg_temp.sess(ua);
+    set local role authenticated;
+    perform public.atend_marcar(at13, 'cliente_respondeu');
+    reset role;
+    r := public.atend_registrar_comprovacao(pa, 'prints/t12-13.jpg', pg_temp.dsc('Jose', null));
+    out := out || extensions.is(r->>'resultado_auto', 'valido', 'print valido apos cliente_respondeu: valido');
+    out := out || extensions.is((select comprovado_em from public.atend_atendimentos where id = at13), now(), 'apos cliente_respondeu: comprovado_em gravado');
+    out := out || extensions.is((select status from public.atend_atendimentos where id = at13), 'cliente_respondeu', 'apos cliente_respondeu: status nao regride');
+
+    -- gestor aprova depois de cliente_respondeu: comprovado_em gravado
+    at14 := pg_temp.mkat('Lia Prado', '+5511933350014', 1);
+    r := public.atend_registrar_comprovacao(pa, 'prints/t12-14.jpg', pg_temp.dsc('Lia', null, true, true, false));
+    select id into comp14 from public.atend_comprovacoes where atendimento_id = at14;
+    perform pg_temp.sess(ua);
+    set local role authenticated;
+    perform public.atend_marcar(at14, 'cliente_respondeu');
+    reset role;
+    perform pg_temp.sess(ug);
+    set local role authenticated;
+    perform public.atend_revisar_comprovacao(comp14, 'aprovada', false, null);
+    reset role;
+    out := out || extensions.is((select comprovado_em from public.atend_atendimentos where id = at14), now(), 'gestor aprova apos cliente_respondeu: comprovado_em gravado');
+    out := out || extensions.is((select status from public.atend_atendimentos where id = at14), 'cliente_respondeu', 'gestor aprova apos cliente_respondeu: status nao regride');
 
     -- ===== permissoes =====
     out := out || extensions.is((select bool_and(not has_function_privilege('anon', p.oid, 'execute')
