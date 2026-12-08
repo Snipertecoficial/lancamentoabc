@@ -17,7 +17,7 @@ declare
   v_url uuid;
 begin
   begin
-    out := out || extensions.plan(59);
+    out := out || extensions.plan(61);
 
     update public.atend_config set gestores_whatsapp = array[pg], saida_parada_s = 120;
 
@@ -79,8 +79,17 @@ begin
       'aviso: corpo e so {"evento":"saida"}');
     out := out || extensions.is((select convert_from(body, 'UTF8') ~ '(Mensagem|secreta|Lia|5511900014|segredo)' from net.http_request_queue where id > q0),
       false, 'aviso: corpo sem texto, destino, parametros nem segredo');
-    out := out || extensions.is((select headers ->> 'x-atend-secret' from net.http_request_queue where id > q0), 'segredo-teste-t14',
-      'aviso: segredo so no cabecalho x-atend-secret');
+    out := out || extensions.is((select not (headers ? 'x-atend-secret') and position('segredo-teste-t14' in headers::text) = 0
+        from net.http_request_queue where id > q0), true,
+      'aviso: segredo nunca entra na fila (sem x-atend-secret, sem o segredo nos cabecalhos)');
+    out := out || extensions.is((select coalesce(headers ->> 'x-atend-sig', 'sem assinatura') from net.http_request_queue where id > q0),
+      (select encode(extensions.hmac((headers ->> 'x-atend-ts') || '.' || convert_from(body, 'UTF8'), 'segredo-teste-t14', 'sha256'), 'hex')
+         from net.http_request_queue where id > q0),
+      'aviso: x-atend-sig = HMAC-SHA256 hex de ts.corpo com o segredo do Vault');
+    out := out || extensions.is((select headers ->> 'x-atend-ts' ~ '^[0-9]+$'
+        and abs((headers ->> 'x-atend-ts')::bigint - extract(epoch from now())::bigint) <= 5
+        from net.http_request_queue where id > q0), true,
+      'aviso: x-atend-ts = segundos epoch de agora');
     out := out || extensions.is((select headers::text ~ '(Mensagem|Lia|5511900014)' from net.http_request_queue where id > q0), false,
       'aviso: cabecalhos sem conteudo da mensagem');
 
