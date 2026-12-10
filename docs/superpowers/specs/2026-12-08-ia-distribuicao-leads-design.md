@@ -43,7 +43,7 @@ Dados do Radar (08/12, últimos 30 dias): 20 leads de formulário contra 216 cli
 
 - **[Dono]** Usa n8n para a automação e RAG. Acesso ao n8n o dono passa depois do plano.
 - **[Dono]** Mesmo projeto Supabase do painel Radar (`cnsmmwbqfbaimwexmtkx`, sa-east-1, Postgres 17).
-- **[Dono]** Número de WhatsApp **novo e dedicado** na API oficial (WhatsApp Cloud API da Meta). O número atual continua humano.
+- **[Dono]** Número de WhatsApp **novo e dedicado** na API oficial (WhatsApp Cloud API da Meta), **via 360dialog** (BSP já usado pelo dono no Vitallmente; decisão de 10/12). O número atual continua humano.
 - **[Dono]** Histórico do lead **só no Supabase**. Desligar o envio do formulário para o RD Station CRM (`submit-lead`, secret `RD_CRM_TOKEN`) faz parte da entrega e passa pelo OK do dono.
 - **Regra das 24 h da Meta.** Mensagem livre só até 24 h depois da última mensagem da pessoa. Fora disso, só **modelo aprovado** (template). Os convites aos corretores, a abertura para leads de formulário e os alertas ao gestor precisam de template aprovado. O clique num botão de resposta rápida abre a janela de 24 h com aquele corretor.
 - **Regras da casa (Meu-Cerebro):**
@@ -182,7 +182,7 @@ Os dois últimos são marcados pelo corretor no painel.
   - o prompt de "Descoberta", que hoje força todas as perguntas, passa a coletar só o que surgir naturalmente;
   - **sem** Chatwoot;
   - **sem** Redis;
-  - o envio é sempre pela Cloud API oficial.
+  - o envio é sempre pela Cloud API oficial, através da 360dialog (decisão do dono, 10/12).
 - **Pedido de humano:** um classificador simples roda **antes** do agrupamento. Se a pessoa pede atendente ou corretor, a distribuição começa na hora, sem esperar a IA.
 - **Quando distribuir.** **[Minha decisão]**, ajustável em `atend_config`:
   1. Pediu humano: na hora.
