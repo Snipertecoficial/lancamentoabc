@@ -80,7 +80,7 @@ export default function OperacaoPage() {
     queryKey: ["atend_fila_prints", env],
     queryFn: () => fila(
       supabase.from("atend_comprovacoes").select("id,atendimento_id,recebida_em,resultado_auto,atend_atendimentos!inner(env)", { count: "exact" })
-        .eq("atend_atendimentos.env", env).not("recebida_em", "is", null).in("resultado_auto", ["duvidoso", "invalido"]).is("decisao", null)
+        .eq("atend_atendimentos.env", env).not("recebida_em", "is", null).in("resultado_auto", ["duvidoso", "invalido"]).is("decisao", null).is("decidido_em", null)
         .order("recebida_em", { ascending: true }).limit(QUEUE_SIZE),
     ),
     ...POLL,

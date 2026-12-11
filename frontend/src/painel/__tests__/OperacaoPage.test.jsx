@@ -117,7 +117,7 @@ test("KPIs show counts with their caption and times through formatDuracao", asyn
   expect(text).toContain("Recebidos");
   expect(text).toContain("Atendimentos que entraram no período.");
   expect(text).toContain("Sem comprovação");
-  expect(text).toContain("Aceitos cujo prazo do print venceu sem print.");
+  expect(text).toContain("Aceitos cujo prazo do print do corretor atual venceu sem print.");
   expect(text).toContain("30 s");
   expect(text).toContain("2 min 05 s");
   expect(text).toContain("1 h 01 min");
@@ -149,6 +149,7 @@ test("the four queues query with their filters, limited to 5, scoped by env", as
   expect(has(pr, "not", "recebida_em", "is", null)).toBe(true);
   expect(has(pr, "in", "resultado_auto", ["duvidoso", "invalido"])).toBe(true);
   expect(has(pr, "is", "decisao", null)).toBe(true);
+  expect(has(pr, "is", "decidido_em", null)).toBe(true);
 
   const oc = byTable("atend_ocorrencias")[0];
   expect(oc.calls.find((c) => c[0] === "select")[1]).toContain("atend_atendimentos!inner(env)");

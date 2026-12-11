@@ -5,8 +5,8 @@ const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#
 const btnBase = `h-11 rounded-lg px-4 text-[14px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 md:h-9 ${focusRing}`;
 
 // Action button that asks for confirmation in place (never window.confirm). With `pedeObs` it also
-// requires a note. A failed `onConfirm` shows the translated error and keeps the box open.
-export default function ConfirmAction({ label, confirmLabel, aviso, pedeObs = false, obsLabel = "Observação", onConfirm }) {
+// requires a note (or only offers it, with `obsOpcional`). A failed `onConfirm` shows the translated error and keeps the box open.
+export default function ConfirmAction({ label, confirmLabel, aviso, pedeObs = false, obsOpcional = false, obsLabel = "Observação", onConfirm }) {
   const [open, setOpen] = useState(false);
   const [obs, setObs] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,7 @@ export default function ConfirmAction({ label, confirmLabel, aviso, pedeObs = fa
     );
   }
 
-  const semObs = pedeObs && !obs.trim();
+  const semObs = pedeObs && !obsOpcional && !obs.trim();
   return (
     <div className="w-full rounded-lg border border-white/10 bg-[#061224] p-3">
       <p className="text-[14px] text-[#F0F5FA]">{aviso}</p>

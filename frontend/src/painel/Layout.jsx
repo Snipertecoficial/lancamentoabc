@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Users, Filter, Megaphone, Radio, LogOut, Menu, X, ChevronLeft, ClipboardList, LayoutDashboard, Inbox, AlertTriangle, UserCheck, BookOpen, Settings } from "lucide-react";
+import { Users, Filter, Megaphone, Radio, LogOut, Menu, X, ChevronLeft, LayoutDashboard, Inbox, AlertTriangle, UserCheck, BookOpen, Settings } from "lucide-react";
 import { signOut } from "./auth";
 import { usePainelUser, inicioDoPapel } from "./RequirePapel";
 import { useEnv, ENV_OPTIONS } from "./EnvContext";
@@ -14,7 +14,6 @@ const NAV_ADMIN = [
   { to: "/painel/funil", label: "Funil & Campanhas", bar: "Funil", icon: Filter, match: starts("/painel/funil") },
   { to: "/painel/anuncios", label: "Anúncios", icon: Megaphone, match: starts("/painel/anuncios") },
   { to: "/painel/ao-vivo", label: "Ao vivo", icon: Radio, match: starts("/painel/ao-vivo") },
-  { to: "/painel/operacao", label: "Operação", icon: ClipboardList, match: starts("/painel/operacao") },
 ];
 const NAV_GESTOR = [
   { to: "/painel/operacao", label: "Visão geral", icon: LayoutDashboard, match: exact("/painel/operacao") },
@@ -24,10 +23,12 @@ const NAV_GESTOR = [
   { to: "/painel/operacao/conhecimento", label: "Conhecimento", icon: BookOpen, match: starts("/painel/operacao/conhecimento") },
   { to: "/painel/operacao/config", label: "Configuração", icon: Settings, match: starts("/painel/operacao/config") },
 ];
+// O admin enxerga as telas de marketing e, num grupo "Operação", as mesmas do gestor.
+const NAV_ADMIN_COMPLETO = [...NAV_ADMIN, ...NAV_GESTOR.map((i) => ({ ...i, group: "Operação" }))];
 const NAV_CORRETOR = [
   { to: "/painel/meus-leads", label: "Meus leads", icon: Users, match: starts("/painel/meus-leads") },
 ];
-const NAV_POR_PAPEL = { admin: NAV_ADMIN, gestor: NAV_GESTOR, corretor: NAV_CORRETOR };
+const NAV_POR_PAPEL = { admin: NAV_ADMIN_COMPLETO, gestor: NAV_GESTOR, corretor: NAV_CORRETOR };
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 
@@ -89,11 +90,15 @@ function Sidebar({ pathname, onSignOut, nav }) {
         <Brand to={nav[0].to} />
       </div>
       <nav aria-label="Painel" className="flex-1 space-y-1 px-3">
-        {nav.map(({ to, label, icon: Icon, match }) => {
+        {nav.map(({ to, label, icon: Icon, match, group }, i) => {
           const active = match(pathname);
+          const grupoNovo = group && group !== (nav[i - 1] || {}).group;
           return (
+            <React.Fragment key={to}>
+            {grupoNovo && (
+              <p className="px-3 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wider text-[#8E8E8E]">{group}</p>
+            )}
             <Link
-              key={to}
               to={to}
               aria-current={active ? "page" : undefined}
               className={`relative flex h-12 items-center gap-3 rounded-lg px-3 text-[16px] font-medium transition-colors lg:h-10 lg:text-[14px] ${focusRing} ${
@@ -104,6 +109,7 @@ function Sidebar({ pathname, onSignOut, nav }) {
               <Icon className={`h-[18px] w-[18px] ${active ? "text-[#7DB4E8]" : ""}`} strokeWidth={1.75} aria-hidden="true" />
               {label}
             </Link>
+            </React.Fragment>
           );
         })}
       </nav>

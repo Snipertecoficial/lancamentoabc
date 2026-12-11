@@ -132,7 +132,7 @@ function FormCorretor({ corretor, proximaOrdem, onDone, onCancel }) {
           <span>Plantão</span>
         </label>
       </div>
-      <p className="-mt-2 text-[12px] text-[#8E8E8E]">Só corretores ativos entram na roleta. O plantão recebe os alertas do gestor.</p>
+      <p className="-mt-2 text-[12px] text-[#8E8E8E]">Só corretores ativos entram na roleta. Plantão é só uma marcação; os alertas vão para os WhatsApp de gestores da Configuração.</p>
       {desativando && abertos.isPending && <p className="text-[14px] text-[#B8BEC5]">Verificando leads em andamento…</p>}
       {desativando && abertos.isError && (
         <div role="alert" className="text-[14px] text-[#F0A8A8]">

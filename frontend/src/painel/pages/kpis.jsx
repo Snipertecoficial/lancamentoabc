@@ -10,8 +10,8 @@ export const CONTAGENS = [
   { key: "distribuidos", label: "Distribuídos", hint: "Já foram oferecidos a corretores." },
   { key: "aceitos", label: "Aceitos", hint: "Um corretor aceitou o convite." },
   { key: "comprovados", label: "Comprovados", hint: "Primeiro contato comprovado por print." },
-  { key: "sem_aceite", label: "Sem aceite", hint: "Distribuídos que ainda não têm corretor." },
-  { key: "sem_comprovacao", label: "Sem comprovação", hint: "Aceitos cujo prazo do print venceu sem print." },
+  { key: "sem_aceite", label: "Sem aceite", hint: "Leads distribuídos que nunca foram aceitos por um corretor." },
+  { key: "sem_comprovacao", label: "Sem comprovação", hint: "Aceitos cujo prazo do print do corretor atual venceu sem print." },
   { key: "redistribuidos", label: "Redistribuídos", hint: "Convidaram mais de um corretor ou voltaram à roleta." },
 ];
 
@@ -53,7 +53,7 @@ export function Resumo({ resumo, contagens = CONTAGENS, tempos = TEMPOS }) {
           return (
             <Card key={t.key} label={t.label} hint={t.hint}>
               <span className="block text-[22px]">{formatDuracao(v.mediana)}</span>
-              <span className="block text-[13px] font-normal text-[#B8BEC5]">{`mediana · média ${formatDuracao(v.media)}`}</span>
+              <span className="block text-[13px] font-normal text-[#B8BEC5]">{`Mediana: ${formatDuracao(v.mediana)} · média: ${formatDuracao(v.media)}`}</span>
             </Card>
           );
         })}

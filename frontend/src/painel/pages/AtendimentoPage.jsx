@@ -181,14 +181,20 @@ function Comprovacao({ c, at, onDecidir }) {
             label="Rejeitar"
             confirmLabel="Sim, rejeitar"
             aviso="Rejeitar este print? Uma ocorrência será registrada para o corretor."
-            onConfirm={() => onDecidir(c.id, "rejeitada", false)}
+            pedeObs
+            obsOpcional
+            obsLabel="Observação (opcional)"
+            onConfirm={(obs) => onDecidir(c.id, "rejeitada", false, obs)}
           />
           {podeRedistribuir && (
             <ConfirmAction
               label="Rejeitar e redistribuir"
               confirmLabel="Sim, rejeitar e redistribuir"
               aviso="Rejeitar este print e passar o lead para outro corretor? Uma ocorrência será registrada para o corretor."
-              onConfirm={() => onDecidir(c.id, "rejeitada", true)}
+              pedeObs
+              obsOpcional
+              obsLabel="Observação (opcional)"
+              onConfirm={(obs) => onDecidir(c.id, "rejeitada", true, obs)}
             />
           )}
         </div>
@@ -360,8 +366,8 @@ export default function AtendimentoPage() {
     }
     return data;
   };
-  const decidir = async (comprovacao, decisao, redistribuir) => {
-    const r = await chamar("atend_revisar_comprovacao", { p_comprovacao: comprovacao, p_decisao: decisao, p_redistribuir: redistribuir, p_obs: null });
+  const decidir = async (comprovacao, decisao, redistribuir, obs) => {
+    const r = await chamar("atend_revisar_comprovacao", { p_comprovacao: comprovacao, p_decisao: decisao, p_redistribuir: redistribuir, p_obs: obs || null });
     // The rpc answers "already decided" as data, not as an error.
     if (r && r.ja_decidida) {
       const erro = Object.assign(new Error("atend_revisar_comprovacao: comprovacao ja decidida"), { code: "22023" });
@@ -413,10 +419,12 @@ export default function AtendimentoPage() {
                 <span className="text-[13px] text-[#7DB4E8]">{CONVITE_LABEL[v.resultado] || "Aguardando resposta"}</span>
               </div>
               <p className={`mt-1 ${muted}`}>{`Ciclo ${v.ciclo} · Enviado ${dt(v.enviado_em)}`}</p>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
-                <dt className="text-[#B8BEC5]">Tempo de resposta</dt>
-                <dd className="text-[#F0F5FA]">{v.respondido_em ? formatDuracao(segundosEntre(v.enviado_em, v.respondido_em)) : "—"}</dd>
-              </dl>
+              {(v.resultado === "aceitou" || v.resultado === "recusou") && v.respondido_em && (
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+                  <dt className="text-[#B8BEC5]">Tempo de resposta</dt>
+                  <dd className="text-[#F0F5FA]">{formatDuracao(segundosEntre(v.enviado_em, v.respondido_em))}</dd>
+                </dl>
+              )}
             </li>
           )}
         </Secao>

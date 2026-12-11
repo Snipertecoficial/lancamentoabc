@@ -98,7 +98,8 @@ function Ocorrencias() {
   const q = useQuery({
     queryKey: ["atend_ocorrencias", "meus"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("atend_ocorrencias").select(OCORRENCIA_COLUMNS).order("ocorrida_em", { ascending: false });
+      const { data, error } = await supabase.from("atend_ocorrencias").select(`${OCORRENCIA_COLUMNS},atend_atendimentos!inner(env)`)
+        .eq("atend_atendimentos.env", "production").order("ocorrida_em", { ascending: false });
       if (error) throw error;
       return data || [];
     },
@@ -144,9 +145,13 @@ export default function MeusLeadsPage() {
 
   // Throws on error so ConfirmAction shows the translated message and keeps the box open.
   const marcar = async (id, marco) => {
-    const { error } = await supabase.rpc("atend_marcar", { p_atendimento: id, p_marco: marco });
-    if (error) throw error;
-    await qc.invalidateQueries({ queryKey: ["atend_meus_atendimentos"] });
+    // Recarrega também quando falha: se o lead saiu do corretor, o card some em vez de ficar com a ação morta.
+    try {
+      const { error } = await supabase.rpc("atend_marcar", { p_atendimento: id, p_marco: marco });
+      if (error) throw error;
+    } finally {
+      await qc.invalidateQueries({ queryKey: ["atend_meus_atendimentos"] });
+    }
   };
 
   let body;

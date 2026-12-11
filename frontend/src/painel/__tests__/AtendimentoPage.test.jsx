@@ -217,7 +217,21 @@ describe("linha do tempo, convites, conversa", () => {
     expect(items[0]).toContain("5 min 00 s");
     expect(items[1]).toContain("Davi Dois");
     expect(items[1]).toContain("Aguardando resposta");
-    expect(items[1]).toContain("—");
+    expect(items[1]).not.toContain("Tempo de resposta");
+    expect(items[0]).toContain("Tempo de resposta");
+  });
+
+  test("convite expirado ou sem resultado não mostra tempo de resposta", async () => {
+    R.table.atend_convites = { data: [
+      { id: "v3", corretor_id: CORR1, ciclo: 1, enviado_em: "2026-12-10T12:05:00Z", respondido_em: "2026-12-10T12:06:00Z", resultado: "expirou", corretor: { nome: "Eva Expirou" } },
+      { id: "v4", corretor_id: CORR2, ciclo: 1, enviado_em: "2026-12-10T12:05:00Z", respondido_em: "2026-12-10T12:07:00Z", resultado: "recusou", corretor: { nome: "Rui Recusou" } },
+    ], error: null };
+    await mount();
+    const items = [...section("Convites").querySelectorAll("li")].map((li) => li.textContent);
+    expect(items[0]).toContain("Expirou");
+    expect(items[0]).not.toContain("Tempo de resposta");
+    expect(items[1]).toContain("Recusou");
+    expect(items[1]).toContain("2 min 00 s");
   });
 
   test("conversa: autor, hora e texto; mídia sem texto mostra o tipo", async () => {
@@ -296,6 +310,22 @@ describe("comprovações", () => {
     expect(rpcCalls("atend_revisar_comprovacao")[1].args).toEqual({ p_comprovacao: COMP1, p_decisao: "rejeitada", p_redistribuir: true, p_obs: null });
   });
 
+  test("rejeitar leva a observação opcional como p_obs; aprovar segue sem ela", async () => {
+    await mount();
+    await click(btn("Rejeitar"));
+    const campo = container.querySelector("textarea");
+    expect(campo).not.toBeNull();
+    expect(btn("Sim, rejeitar").disabled).toBe(false);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(campo, "  print de outra conversa ");
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(btn("Sim, rejeitar"));
+    expect(rpcCalls("atend_revisar_comprovacao")[0].args).toEqual({ p_comprovacao: COMP1, p_decisao: "rejeitada", p_redistribuir: false, p_obs: "print de outra conversa" });
+    await click(btn("Aprovar"));
+    expect(container.querySelector("textarea")).toBeNull();
+  });
+
   test("redistribuir só aparece quando a rpc de fato redistribui (aceito, mesmo corretor)", async () => {
     R.table.atend_atendimentos = { data: baseAt({ status: "comprovado" }), error: null };
     await mount();
@@ -330,7 +360,7 @@ describe("comprovações", () => {
     const antes = fetchesOf("atend_comprovacoes");
     await click(btn("Aprovar"));
     await click(btn("Sim, aprovar"));
-    expect(text()).toContain("Esta comprovação já foi decidida.");
+    expect(text()).toContain("Este print já foi decidido ou ficou sem efeito.");
     expect(fetchesOf("atend_comprovacoes")).toBeGreaterThan(antes);
   });
 
@@ -574,7 +604,7 @@ describe("ações do atendimento", () => {
     await click(btn("Aprovar"));
     await click(btn("Sim, aprovar"));
     expect(btn("Aprovar")).toBeUndefined();
-    expect(container.querySelector('[role="alert"]').textContent).toContain("Esta comprovação já foi decidida.");
+    expect(container.querySelector('[role="alert"]').textContent).toContain("Este print já foi decidido ou ficou sem efeito.");
   });
 
   test("ocorrência que saiu da lista e corretor que ficou inativo também continuam avisados", async () => {

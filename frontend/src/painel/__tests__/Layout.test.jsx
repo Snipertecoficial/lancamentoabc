@@ -41,13 +41,24 @@ const nav = () => container.querySelector('nav[aria-label="Painel"]');
 
 const links = () => [...nav().querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
 
-test("admin menu: the four current items plus Operação, and the outlet", async () => {
+test("admin menu: the four marketing items plus the six operation screens, and the outlet", async () => {
   await mount();
   expect(links()).toEqual([
     ["Leads", "/painel"], ["Funil & Campanhas", "/painel/funil"], ["Anúncios", "/painel/anuncios"],
-    ["Ao vivo", "/painel/ao-vivo"], ["Operação", "/painel/operacao"],
+    ["Ao vivo", "/painel/ao-vivo"],
+    ["Visão geral", "/painel/operacao"], ["Atendimentos", "/painel/operacao/atendimentos"],
+    ["Ocorrências", "/painel/operacao/ocorrencias"], ["Corretores", "/painel/operacao/corretores"],
+    ["Conhecimento", "/painel/operacao/conhecimento"], ["Configuração", "/painel/operacao/config"],
   ]);
+  expect(nav().textContent).toContain("Operação");
   expect(container.querySelector('[data-testid="outlet"]')).not.toBeNull();
+});
+
+test("admin: an operation sub-screen marks only its own item as current", async () => {
+  mockPath = "/painel/operacao/corretores";
+  await mount();
+  expect(nav().querySelectorAll('[aria-current="page"]').length).toBe(1);
+  expect(nav().querySelector('[aria-current="page"]').textContent).toBe("Corretores");
 });
 
 test("gestor menu: only the operation screens, starting at the overview", async () => {

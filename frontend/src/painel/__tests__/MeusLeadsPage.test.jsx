@@ -172,6 +172,18 @@ test("Cliente respondeu: confirm, then atend_marcar and refetch", async () => {
   expect(mockRpcCalls.filter((c) => c.name === "atend_meus_atendimentos").length).toBeGreaterThan(before);
 });
 
+test("atend_marcar failure also reloads the list, so a lead that left the broker disappears", async () => {
+  rowsResult = { data: [mk({ id: "f1", status: "aceito" })], error: null };
+  marcarResult = { data: null, error: { code: "42501", message: "atend_marcar: acesso negado" } };
+  await mount();
+  const before = mockRpcCalls.filter((c) => c.name === "atend_meus_atendimentos").length;
+  await click(btn("Atendimento concluído"));
+  rowsResult = { data: [], error: null };
+  await click(btn("Confirmar"));
+  expect(mockRpcCalls.filter((c) => c.name === "atend_meus_atendimentos").length).toBeGreaterThan(before);
+  expect(text()).not.toContain("Atendimento concluído");
+});
+
 test("action buttons only where they fit", async () => {
   rowsResult = { data: [mk({ id: "b1", status: "aceito" }), mk({ id: "b2", cliente_nome: "Resp", status: "cliente_respondeu" })], error: null };
   await mount();
@@ -265,6 +277,8 @@ test("Minhas ocorrências: read-only list ordered by ocorrida_em desc", async ()
   await click(tab("Minhas ocorrências"));
   const q = mockQueries.find((x) => x.table === "atend_ocorrencias");
   expect(q.calls).toContainEqual(["order", "ocorrida_em", { ascending: false }]);
+  expect(q.calls.find((c) => c[0] === "select")[1]).toContain("atend_atendimentos!inner(env)");
+  expect(q.calls).toContainEqual(["eq", "atend_atendimentos.env", "production"]);
   expect(text()).toContain("Não mandou o print");
   expect(text()).toContain("Confirmada");
   expect(text()).toContain("10 min 00 s");

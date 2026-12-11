@@ -83,7 +83,7 @@ describe("traduzirErro: ações do gestor (corridas)", () => {
     ["atend_assumir: atendimento inexistente ou encerrado", "Este atendimento não existe ou já foi encerrado."],
     ["atend_registrar_falha: atendimento inexistente ou sem dono", "Este atendimento não existe ou está sem corretor."],
     ["atend_revisar_comprovacao: comprovacao inexistente", "Esta comprovação não existe mais."],
-    ["atend_revisar_comprovacao: comprovacao ja decidida", "Esta comprovação já foi decidida."],
+    ["atend_revisar_comprovacao: comprovacao ja decidida", "Este print já foi decidido ou ficou sem efeito."],
     ["atend_revisar_ocorrencia: ocorrencia inexistente", "Esta ocorrência não existe mais."],
     ["Atendimento nao encontrado", "Atendimento não encontrado."],
   ])("%s", (message, esperado) => {

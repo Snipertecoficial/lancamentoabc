@@ -51,7 +51,7 @@ const MENSAGEM_22023 = {
   "atendimento inexistente ou sem dono": "Este atendimento não existe ou está sem corretor.",
   "corretor inexistente ou inativo": "Este corretor não está mais ativo.",
   "comprovacao inexistente": "Esta comprovação não existe mais.",
-  "comprovacao ja decidida": "Esta comprovação já foi decidida.",
+  "comprovacao ja decidida": "Este print já foi decidido ou ficou sem efeito.",
   "redistribuir so vale ao rejeitar": "Só é possível redistribuir ao rejeitar o print.",
   "decisao deve ser aprovada ou rejeitada": "Escolha aprovar ou rejeitar.",
   "ocorrencia inexistente": "Esta ocorrência não existe mais.",
