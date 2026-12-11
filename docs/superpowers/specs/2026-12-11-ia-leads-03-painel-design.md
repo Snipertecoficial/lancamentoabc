@@ -115,7 +115,10 @@ Cada ação de escrita grava em `atend_eventos` quem fez e quando, como as funç
   - Não vale para `concluido` nem `encerrado_auto`.
   - Em `comprovado` e `cliente_respondeu`, a confirmação na tela avisa que o cliente já pode estar falando com o corretor.
 - O lead volta como `prioritario`, sem esperar a pausa entre ciclos, porque é decisão do gestor e o cliente está esperando.
-- O corretor anterior fica fora da próxima volta da roleta. Ele vira `contato_anterior_corretor_id`, e o próximo corretor recebe o aviso "pode já ter sido contatado".
+- O corretor anterior fica fora das próximas voltas da roleta **deste atendimento**, até que uma nova redistribuição troque o corretor anterior. Ele vira `contato_anterior_corretor_id`, e o próximo corretor recebe o aviso "pode já ter sido contatado".
+  - A regra vale para toda redistribuição: devolver, print rejeitado e print não enviado.
+  - Se só sobrar ele, o lead vai para prioritário com alerta ao gestor, que pode assumir ou atribuir.
+- `comprovado_em` e `cliente_respondeu_em` voltam a ficar vazios, para que o novo dono não herde a comprovação do anterior. O histórico continua em `atend_eventos`.
 - Convite e comprovação abertos são encerrados sem punição, como já faz `atend_assumir`.
 - **Nenhuma ocorrência** para o corretor anterior. Se o gestor achar que houve falha, usa "registrar falha de atendimento", que é separado.
 - Observação obrigatória, gravada no evento.
