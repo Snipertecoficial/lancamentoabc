@@ -110,3 +110,16 @@ test("controlado por estado: digitar, adicionar e remover fluem de ponta a ponta
   await click(byLabel("Remover faixa 1 de Sábado"));
   expect(last).toEqual({});
 });
+
+test("rótulo da opção nula e aviso sem faixas podem ser trocados; o padrão continua o do corretor", async () => {
+  await mount({});
+  expect(container.textContent).toContain("Sempre disponível");
+  expect(container.textContent).toContain("Sem faixas, o corretor não recebe leads.");
+  await act(async () => {
+    root.render(<HorarioEditor value={{}} onChange={onChange} rotuloSempre="Sempre aberta (24 h)" avisoSemFaixas="Sem faixas, a operação não abre." />);
+  });
+  expect(container.textContent).toContain("Sempre aberta (24 h)");
+  expect(container.textContent).not.toContain("Sempre disponível");
+  expect(container.textContent).toContain("Sem faixas, a operação não abre.");
+  expect(container.textContent).not.toContain("o corretor não recebe leads");
+});

@@ -8,7 +8,8 @@ const NOVA_FAIXA = ["08:00", "18:00"];
 
 // Weekly availability editor. `value` is the jsonb ({ seg: [["08:00","18:00"]], ... }) or null
 // ("Sempre disponível"). Controlled: every change goes out through onChange as a new value.
-export default function HorarioEditor({ value, onChange }) {
+// `rotuloSempre` and `avisoSemFaixas` let another screen (operation hours) word the null option and the empty warning.
+export default function HorarioEditor({ value, onChange, rotuloSempre = "Sempre disponível", avisoSemFaixas = "Sem faixas, o corretor não recebe leads." }) {
   const uid = useId();
   const sempre = value === null || value === undefined;
   const dias = sempre ? {} : value;
@@ -30,11 +31,11 @@ export default function HorarioEditor({ value, onChange }) {
           onChange={(e) => onChange(e.target.checked ? null : {})}
           className={`h-5 w-5 accent-[#7DB4E8] md:h-4 md:w-4 ${focusRing}`}
         />
-        <span>Sempre disponível</span>
+        <span>{rotuloSempre}</span>
       </label>
       {!sempre && (
         <div className="mt-2 space-y-3">
-          {Object.keys(dias).length === 0 && <p className="text-[13px] text-[#F0C674]">Sem faixas, o corretor não recebe leads.</p>}
+          {Object.keys(dias).length === 0 && <p className="text-[13px] text-[#F0C674]">{avisoSemFaixas}</p>}
           {DIAS.map(({ key, label }) => {
             const faixas = dias[key] || [];
             return (

@@ -79,7 +79,24 @@ const MENSAGEM_22023 = {
   "horario invalido (hora fora do formato HH:MM)": "Horário inválido: use HH:MM, de 00:00 a 23:59 (o fim pode ser 24:00).",
   "horario invalido (inicio deve ser antes do fim)": "Horário inválido: o início deve ser antes do fim.",
   "horario de operacao sem nenhuma janela": "O horário de operação precisa de pelo menos uma faixa.",
+  // Operation settings (atend_config_salvar) and knowledge gaps (atend_lacuna_responder).
+  "entrada invalida": "Os dados enviados são inválidos. Recarregue a página e tente de novo.",
+  "campo nao permitido": "A configuração tem um campo que não pode ser alterado aqui.",
+  "gestores_whatsapp deve ser uma lista": "A lista de gestores é inválida. Recarregue a página e tente de novo.",
+  "numero de gestor fora do formato E.164": "Há um WhatsApp de gestor fora do formato. Use + e código do país, só números. Ex.: +5511940383680.",
+  "a resposta deve ter de 3 a 4000 caracteres": "A resposta deve ter de 3 a 4000 caracteres.",
+  "lacuna inexistente": "Esta pergunta não existe mais.",
 };
+
+// "<chave> deve ser um inteiro de A a B" (atend_config_salvar): the limits come inside the message.
+const CAMPO_CONFIG = {
+  prazo_aceite_s: "O prazo de aceite",
+  prazo_comprovacao_s: "O prazo de comprovação",
+  max_ciclos: "O máximo de ciclos",
+  pausa_ciclo_s: "A pausa entre ciclos",
+  retorno_mesmo_corretor_dias: "O retorno ao mesmo corretor",
+};
+const LIMITE_CONFIG = /^(\w+) deve ser um inteiro de (\d+) a (\d+)$/;
 
 // Supabase/PostgREST error -> message in Portuguese for the screen.
 export function traduzirErro(error) {
@@ -90,6 +107,8 @@ export function traduzirErro(error) {
   if (code === "22023" && error.message) {
     const msg = error.message.replace(/^atend(_\w+)?:\s*/, "");
     if (MENSAGEM_22023[msg]) return MENSAGEM_22023[msg];
+    const lim = LIMITE_CONFIG.exec(msg);
+    if (lim && CAMPO_CONFIG[lim[1]]) return `${CAMPO_CONFIG[lim[1]]} deve ser um número inteiro de ${lim[2]} a ${lim[3]}.`;
     return msg.charAt(0).toUpperCase() + msg.slice(1);
   }
   return "Não foi possível concluir. Tente de novo.";

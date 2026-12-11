@@ -160,7 +160,16 @@ test("gestor on /painel/operacao/corretores/:id sees the broker profile", async 
   expect(container.textContent).toContain("Corretor não encontrado.");
 });
 
-test.each(["ocorrencias", "corretores", "corretores/aaaaaaaa-0000-0000-0000-000000000001"])(
+test.each([["conhecimento", "Conhecimento"], ["config", "Configuração"]])(
+  "gestor on /painel/operacao/%s sees the screen, not the placeholder", async (rota, titulo) => {
+    await open(`/painel/operacao/${rota}`, "gestor");
+    expect(navTo()).toBeNull();
+    expect(h1(titulo)).toBe(true);
+    expect(container.textContent).not.toContain("Em construção");
+  },
+);
+
+test.each(["ocorrencias", "corretores", "corretores/aaaaaaaa-0000-0000-0000-000000000001", "conhecimento", "config"])(
   "corretor on /painel/operacao/%s is sent to the broker screen", async (rota) => {
     await open(`/painel/operacao/${rota}`, "corretor");
     expect(navTo()).toBe("/painel/meus-leads");

@@ -53,6 +53,18 @@ describe("traduzirErro", () => {
     expect(traduzirErro({ code: "22023", message: "atend_marcar: comprovacao pendente" })).toBe("Envie o print do primeiro contato antes de concluir.");
     expect(traduzirErro({ code: "22023", message: "atend_marcar: atendimento inexistente, sem dono ou encerrado" })).toBe("Este atendimento não está mais com você ou já foi encerrado.");
   });
+  test("22023 of atend_config_salvar and atend_lacuna_responder in Portuguese", () => {
+    const t = (message) => traduzirErro({ code: "22023", message });
+    expect(t("atend_config_salvar: prazo_aceite_s deve ser um inteiro de 10 a 300")).toBe("O prazo de aceite deve ser um número inteiro de 10 a 300.");
+    expect(t("atend_config_salvar: retorno_mesmo_corretor_dias deve ser um inteiro de 1 a 90")).toBe("O retorno ao mesmo corretor deve ser um número inteiro de 1 a 90.");
+    expect(t("atend_config_salvar: numero de gestor fora do formato E.164")).toBe("Há um WhatsApp de gestor fora do formato. Use + e código do país, só números. Ex.: +5511940383680.");
+    expect(t("atend_config_salvar: gestores_whatsapp deve ser uma lista")).toBe("A lista de gestores é inválida. Recarregue a página e tente de novo.");
+    expect(t("atend_config_salvar: entrada invalida")).toBe("Os dados enviados são inválidos. Recarregue a página e tente de novo.");
+    expect(t("atend_config_salvar: campo nao permitido")).toBe("A configuração tem um campo que não pode ser alterado aqui.");
+    expect(t("atend: horario de operacao sem nenhuma janela")).toBe("O horário de operação precisa de pelo menos uma faixa.");
+    expect(t("atend_lacuna_responder: a resposta deve ter de 3 a 4000 caracteres")).toBe("A resposta deve ter de 3 a 4000 caracteres.");
+    expect(t("atend_lacuna_responder: lacuna inexistente")).toBe("Esta pergunta não existe mais.");
+  });
   test("no code -> connection message", () => {
     expect(traduzirErro({ message: "Failed to fetch" })).toBe("Sem conexão com o servidor. Tente de novo.");
     expect(traduzirErro(new TypeError("Failed to fetch"))).toBe("Sem conexão com o servidor. Tente de novo.");

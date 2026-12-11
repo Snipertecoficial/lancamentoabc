@@ -16,7 +16,8 @@ import AtendimentoPage from "./pages/AtendimentoPage";
 import OcorrenciasPage from "./pages/OcorrenciasPage";
 import CorretoresPage from "./pages/CorretoresPage";
 import CorretorPage from "./pages/CorretorPage";
-import { Empty } from "./pages/parts";
+import ConhecimentoPage from "./pages/ConhecimentoPage";
+import ConfigPage from "./pages/ConfigPage";
 
 // The funnel brings Recharts: its own chunk, loaded only when the screen opens.
 const FunilPage = lazy(() => import("./pages/FunilPage"));
@@ -24,9 +25,6 @@ const FunilPage = lazy(() => import("./pages/FunilPage"));
 const ADMIN = ["admin"];
 const OPERACAO = ["admin", "gestor"];
 const CORRETOR = ["corretor"];
-
-// Placeholder until the screens of task 11 exist.
-const EmConstrucao = () => <Empty title="Em construção">Esta tela ainda está sendo feita.</Empty>;
 
 const guarded = (papeis, element) => <SoPapel papeis={papeis}>{element}</SoPapel>;
 
@@ -56,8 +54,8 @@ export default function PainelApp() {
             <Route path="operacao/ocorrencias" element={guarded(OPERACAO, <OcorrenciasPage />)} />
             <Route path="operacao/corretores" element={guarded(OPERACAO, <CorretoresPage />)} />
             <Route path="operacao/corretores/:id" element={guarded(OPERACAO, <CorretorPage />)} />
-            <Route path="operacao/conhecimento" element={guarded(OPERACAO, <EmConstrucao />)} />
-            <Route path="operacao/config" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/conhecimento" element={guarded(OPERACAO, <ConhecimentoPage />)} />
+            <Route path="operacao/config" element={guarded(OPERACAO, <ConfigPage />)} />
             <Route path="meus-leads" element={guarded(CORRETOR, <MeusLeadsPage />)} />
             <Route path="*" element={<Navigate to="/painel" replace />} />
           </Route>
