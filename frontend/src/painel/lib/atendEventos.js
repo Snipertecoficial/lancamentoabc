@@ -25,6 +25,7 @@ const FIXED = {
   comprovacao_sem_efeito: "Pedido de print sem efeito",
   falha_registrada: "Gestor registrou falha de atendimento",
   atendimento_assumido: "Gestor atribuiu o atendimento a um corretor",
+  lacuna: "A IA registrou uma pergunta sem resposta",
   ia_falhou: "A IA não conseguiu responder",
   alerta_repetido: "Alerta ao gestor repetido",
   saida_enviada: "Mensagem enviada",
@@ -48,7 +49,10 @@ const own = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undef
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const status = (s) => (typeof s === "string" && s ? own(STATUS_LABEL, s) || s : "");
 
-export function rotuloEvento(tipo, dados) {
+const ATOR = { gestor: "Gestor", corretor: "Corretor" };
+
+// `ator` (column of atend_eventos) is optional: only "marco" uses it, to say who marked.
+export function rotuloEvento(tipo, dados, ator) {
   if (typeof tipo !== "string" || !tipo) return "—";
   const d = dados && typeof dados === "object" ? dados : {};
   if (own(FIXED, tipo)) return FIXED[tipo];
@@ -59,6 +63,12 @@ export function rotuloEvento(tipo, dados) {
       const de = status(d.de);
       const para = status(d.para);
       return de && para ? `Status: ${de} → ${para}` : "Status alterado";
+    }
+    case "marco": {
+      const m = status(d.marco);
+      const quem = own(ATOR, ator);
+      if (!m) return "Marco registrado";
+      return quem ? `${quem} marcou: ${m}` : `Marcado como: ${m}`;
     }
     case "comprovacao_decidida":
       return own(DECISAO, d.decisao) || "Gestor decidiu sobre o print";

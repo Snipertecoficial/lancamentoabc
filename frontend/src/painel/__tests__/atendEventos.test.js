@@ -7,7 +7,7 @@ const TIPOS_CONHECIDOS = [
   "convite_enviado", "convite_aceito", "convite_recusado", "convite_expirado", "convite_nao_entregue",
   "comprovacao_recebida", "comprovacao_em_revisao", "comprovacao_decidida", "comprovacao_sem_efeito",
   "ocorrencia_revisada", "falha_registrada", "atendimento_assumido",
-  "ia_falhou", "alerta_repetido",
+  "ia_falhou", "alerta_repetido", "marco", "lacuna",
   "saida_enviada", "saida_falhou", "saida_obsoleta", "saida_parada", "saida_marcar_ignorado",
   "erro_varredura",
   "conta_vinculada", "conta_desvinculada", "corretor_salvo", "corretores_reordenados", "config_alterada", "lacuna_respondida",
@@ -39,6 +39,14 @@ describe("rotuloEvento", () => {
     expect(rotuloEvento("ocorrencia_revisada", { status: "descartada" })).toBe("Ocorrência descartada pelo gestor");
     expect(rotuloEvento("ocorrencia_revisada", { status: "confirmada" })).toBe("Ocorrência confirmada pelo gestor");
     expect(rotuloEvento("ocorrencia_revisada", undefined)).toBe("Ocorrência revisada pelo gestor");
+  });
+
+  test("marco diz quem marcou e o quê; lacuna é da IA", () => {
+    expect(rotuloEvento("marco", { marco: "cliente_respondeu" }, "corretor")).toBe("Corretor marcou: Cliente respondeu");
+    expect(rotuloEvento("marco", { marco: "concluido" }, "gestor")).toBe("Gestor marcou: Concluído");
+    expect(rotuloEvento("marco", { marco: "concluido" })).toBe("Marcado como: Concluído");
+    expect(rotuloEvento("marco", {}, "corretor")).toBe("Marco registrado");
+    expect(rotuloEvento("lacuna", { lacuna_id: 3 })).toBe("A IA registrou uma pergunta sem resposta");
   });
 
   test("tipo desconhecido mostra o próprio tipo", () => {

@@ -80,7 +80,10 @@ const MSGS = [
 
 let R;
 function defaultRespond(q) {
-  if (q.rpc) return R.rpc[q.rpc] || { data: null, error: null };
+  if (q.rpc) {
+    const r = R.rpc[q.rpc];
+    return (typeof r === "function" ? r(q.args) : r) || { data: null, error: null };
+  }
   return R.table[q.table] || { data: [], error: null };
 }
 
@@ -459,12 +462,12 @@ describe("ações do atendimento", () => {
     ]);
   });
 
-  test("Assumir/atribuir lista só corretores ativos e chama atend_assumir", async () => {
+  test("Assumir/atribuir lista só corretores ativos, sem o dono atual, e chama atend_assumir", async () => {
     await mount();
     const q = mockQueries.find((x) => x.table === "atend_corretores");
     expect(q.calls).toContainEqual(["eq", "ativo", true]);
     const select = section("Ações do atendimento").querySelector("select");
-    expect([...select.options].map((o) => o.textContent)).toEqual(["Escolha um corretor", "Carla Corretora", "Davi Dois"]);
+    expect([...select.options].map((o) => o.textContent)).toEqual(["Escolha um corretor", "Davi Dois"]);
     expect(btn("Assumir/atribuir").disabled).toBe(true);
     await type(select, CORR2);
     await click(btn("Assumir/atribuir"));
@@ -523,7 +526,7 @@ describe("ações do atendimento", () => {
     await click(btn("Devolver à roleta"));
     await type(section("Ações do atendimento").querySelector("textarea"), "Troca.");
     await click(btn("Sim, devolver"));
-    expect(container.querySelector('[role="alert"]').textContent).toBe("Este atendimento não está mais em andamento com um corretor.");
+    expect(container.querySelector('[role="alert"]').textContent).toContain("Este atendimento não está mais em andamento com um corretor.");
     expect(rpcCalls("atend_devolver_roleta")).toHaveLength(1);
     expect(fetchesOf("atend_atendimentos")).toBeGreaterThan(antes);
   });
@@ -535,7 +538,7 @@ describe("ações do atendimento", () => {
     await type(section("Ações do atendimento").querySelector("select"), CORR2);
     await click(btn("Assumir/atribuir"));
     await click(btn("Sim, assumir"));
-    expect(container.querySelector('[role="alert"]').textContent).toBe("Este corretor não está mais ativo.");
+    expect(container.querySelector('[role="alert"]').textContent).toContain("Este corretor não está mais ativo.");
     expect(fetchesOf("atend_corretores")).toBeGreaterThan(antes);
   });
 
@@ -545,6 +548,92 @@ describe("ações do atendimento", () => {
     await click(btn("Registrar falha de atendimento"));
     await type(section("Ações do atendimento").querySelector("textarea"), "x");
     await click(btn("Sim, registrar"));
-    expect(container.querySelector('[role="alert"]').textContent).toBe("Você não tem permissão para esta ação.");
+    expect(container.querySelector('[role="alert"]').textContent).toContain("Você não tem permissão para esta ação.");
+  });
+
+  test("Review Focus 3: o erro de corrida sobrevive ao refetch que desmonta o botão (devolver)", async () => {
+    R.rpc.atend_devolver_roleta = () => {
+      // outro gestor devolveu primeiro: a página recarregada já não tem dono
+      R.table.atend_atendimentos = { data: baseAt({ status: "prioritario", corretor_id: null, corretor: null }), error: null };
+      return { data: null, error: { code: "22023", message: "atend_devolver_roleta: atendimento inexistente, sem dono ou fora de andamento" } };
+    };
+    await mount();
+    await click(btn("Devolver à roleta"));
+    await type(section("Ações do atendimento").querySelector("textarea"), "Troca.");
+    await click(btn("Sim, devolver"));
+    expect(btn("Devolver à roleta")).toBeUndefined();
+    expect(container.querySelector('[role="alert"]').textContent).toContain("Este atendimento não está mais em andamento com um corretor.");
+  });
+
+  test("Review Focus 3: comprovação já decidida continua avisada depois que os botões somem", async () => {
+    R.rpc.atend_revisar_comprovacao = () => {
+      R.table.atend_comprovacoes = { data: [COMP({ decisao: "rejeitada", decidido_em: "2026-12-10T12:30:00Z" })], error: null };
+      return { data: { ja_decidida: true, decisao: "rejeitada" }, error: null };
+    };
+    await mount();
+    await click(btn("Aprovar"));
+    await click(btn("Sim, aprovar"));
+    expect(btn("Aprovar")).toBeUndefined();
+    expect(container.querySelector('[role="alert"]').textContent).toContain("Esta comprovação já foi decidida.");
+  });
+
+  test("ocorrência que saiu da lista e corretor que ficou inativo também continuam avisados", async () => {
+    R.rpc.atend_revisar_ocorrencia = () => {
+      R.table.atend_ocorrencias = { data: [], error: null };
+      return { data: null, error: { code: "22023", message: "atend_revisar_ocorrencia: ocorrencia inexistente" } };
+    };
+    await mount();
+    await click(btn("Confirmar"));
+    await click(btn("Sim, confirmar"));
+    expect(container.querySelector('[role="alert"]').textContent).toContain("Esta ocorrência não existe mais.");
+    await act(async () => { root.unmount(); });
+    container.remove();
+
+    R.table.atend_ocorrencias = { data: [OCO()], error: null };
+    R.rpc.atend_assumir = () => {
+      R.table.atend_corretores = { data: [], error: null };
+      return { data: null, error: { code: "22023", message: "atend_assumir: corretor inexistente ou inativo" } };
+    };
+    await mount();
+    await type(section("Ações do atendimento").querySelector("select"), CORR2);
+    await click(btn("Assumir/atribuir"));
+    await click(btn("Sim, assumir"));
+    expect(section("Ações do atendimento").querySelector("select")).toBeNull();
+    expect(container.querySelector('[role="alert"]').textContent).toContain("Este corretor não está mais ativo.");
+  });
+
+  test("o aviso da página some ao fazer outra ação ou ao fechar", async () => {
+    R.rpc.atend_registrar_falha = { data: null, error: { code: "22023", message: "atend_registrar_falha: atendimento inexistente ou sem dono" } };
+    await mount();
+    await click(btn("Registrar falha de atendimento"));
+    await type(section("Ações do atendimento").querySelector("textarea"), "x");
+    await click(btn("Sim, registrar"));
+    await click(btn("Cancelar"));
+    const aviso = () => container.querySelector('[data-testid="aviso-acao"]');
+    expect(aviso().textContent).toContain("Este atendimento não existe ou está sem corretor.");
+    await click(btn("Fechar aviso"));
+    expect(aviso()).toBeNull();
+  });
+});
+
+describe("rejeitar e redistribuir", () => {
+  test("redistribuido false: avisa que o lead não foi redistribuído", async () => {
+    R.rpc.atend_revisar_comprovacao = { data: { decisao: "rejeitada", redistribuido: false }, error: null };
+    await mount();
+    await click(btn("Rejeitar e redistribuir"));
+    await click(btn("Sim, rejeitar e redistribuir"));
+    expect(container.querySelector('[role="alert"]').textContent).toContain("O print foi rejeitado, mas o lead não foi redistribuído: o atendimento mudou.");
+  });
+
+  test("redistribuido true e rejeitar simples não mostram esse aviso", async () => {
+    R.rpc.atend_revisar_comprovacao = { data: { decisao: "rejeitada", redistribuido: true }, error: null };
+    await mount();
+    await click(btn("Rejeitar e redistribuir"));
+    await click(btn("Sim, rejeitar e redistribuir"));
+    expect(text()).not.toContain("não foi redistribuído");
+    R.rpc.atend_revisar_comprovacao = { data: { decisao: "rejeitada", redistribuido: false }, error: null };
+    await click(btn("Rejeitar"));
+    await click(btn("Sim, rejeitar"));
+    expect(text()).not.toContain("não foi redistribuído");
   });
 });

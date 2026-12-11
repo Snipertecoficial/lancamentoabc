@@ -287,7 +287,7 @@ function Acoes({ id, at, chamar }) {
   let assumir;
   if (q.isPending) assumir = <p className="text-[14px] text-[#B8BEC5]">Carregando corretores…</p>;
   else if (q.isError) assumir = <LoadError what="os corretores" onRetry={() => q.refetch()} />;
-  else assumir = <Assumir ativos={q.data} onAssumir={(corretor) => chamar("atend_assumir", { p_atendimento: id, p_corretor: corretor })} />;
+  else assumir = <Assumir ativos={q.data.filter((c) => c.id !== at.corretor_id)} onAssumir={(corretor) => chamar("atend_assumir", { p_atendimento: id, p_corretor: corretor })} />;
 
   return (
     <Panel label="Ações do atendimento" title="Ações do atendimento" className="mt-4">
@@ -321,6 +321,7 @@ function Acoes({ id, at, chamar }) {
 export default function AtendimentoPage() {
   const { id } = useParams();
   const qc = useQueryClient();
+  const [aviso, setAviso] = useState("");
   const lista = (parte, tabela, colunas, ordem, filtro = "atendimento_id") => ({
     queryKey: [KEY, id, parte],
     queryFn: async () => {
@@ -340,7 +341,7 @@ export default function AtendimentoPage() {
     },
     ...POLL,
   });
-  const eventos = useQuery(lista("eventos", "atend_eventos", "id,tipo,dados,criado_em", "criado_em"));
+  const eventos = useQuery(lista("eventos", "atend_eventos", "id,tipo,ator,dados,criado_em", "criado_em"));
   const convites = useQuery(lista("convites", "atend_convites", "id,corretor_id,ciclo,enviado_em,respondido_em,resultado,corretor:atend_corretores(nome)", "enviado_em"));
   const comprovacoes = useQuery(lista("comprovacoes", "atend_comprovacoes", COMP_COLUMNS, "pedida_em"));
   const ocorrencias = useQuery(lista("ocorrencias", "atend_ocorrencias", OCO_COLUMNS, "ocorrida_em"));
@@ -348,16 +349,28 @@ export default function AtendimentoPage() {
 
   // Runs an rpc, then reloads every query of the page, also after a failure: a "race" error
   // (another manager acted first) means the screen is stale. Throws so ConfirmAction shows the error.
+  // The message also lives here, not only in ConfirmAction: the reload can remove the very button that failed.
   const chamar = async (name, args) => {
+    setAviso("");
     const { data, error } = await supabase.rpc(name, args);
     await qc.invalidateQueries({ queryKey: [KEY, id] });
-    if (error) throw error;
+    if (error) {
+      setAviso(traduzirErro(error));
+      throw error;
+    }
     return data;
   };
   const decidir = async (comprovacao, decisao, redistribuir) => {
     const r = await chamar("atend_revisar_comprovacao", { p_comprovacao: comprovacao, p_decisao: decisao, p_redistribuir: redistribuir, p_obs: null });
     // The rpc answers "already decided" as data, not as an error.
-    if (r && r.ja_decidida) throw Object.assign(new Error("atend_revisar_comprovacao: comprovacao ja decidida"), { code: "22023" });
+    if (r && r.ja_decidida) {
+      const erro = Object.assign(new Error("atend_revisar_comprovacao: comprovacao ja decidida"), { code: "22023" });
+      setAviso(traduzirErro(erro));
+      throw erro;
+    }
+    if (redistribuir && r && r.redistribuido === false) {
+      setAviso("O print foi rejeitado, mas o lead não foi redistribuído: o atendimento mudou.");
+    }
   };
   const revisar = (ocorrencia, status, obs) => chamar("atend_revisar_ocorrencia", { p_ocorrencia: ocorrencia, p_status: status, p_obs: obs });
 
@@ -376,13 +389,19 @@ export default function AtendimentoPage() {
     const at = atendimento.data;
     corpo = (
       <>
+        {aviso && (
+          <div role="alert" data-testid="aviso-acao" className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-[#F0A8A8]/30 bg-[#F0A8A8]/10 px-3 py-2 text-[14px] text-[#F0A8A8]">
+            <p className="min-w-0 break-words">{aviso}</p>
+            <button type="button" onClick={() => setAviso("")} className={`shrink-0 rounded px-2 py-1 text-[13px] font-medium text-[#E8EEF5] hover:text-white ${focusRing}`}>Fechar aviso</button>
+          </div>
+        )}
         <Cabecalho at={at} />
         <Cliente id={id} />
         <Secao label="Linha do tempo" q={eventos} what="a linha do tempo" vazio="Nenhum evento.">
           {(e) => (
             <li key={e.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[14px]">
               <span className="w-24 shrink-0 tabular-nums text-[13px] text-[#B8BEC5]">{dt(e.criado_em)}</span>
-              <span className="min-w-0 break-words text-[#F0F5FA]">{rotuloEvento(e.tipo, e.dados)}</span>
+              <span className="min-w-0 break-words text-[#F0F5FA]">{rotuloEvento(e.tipo, e.dados, e.ator)}</span>
             </li>
           )}
         </Secao>
