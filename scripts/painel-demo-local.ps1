@@ -1,6 +1,6 @@
 ﻿# Carrega os dados de demonstração do painel no Supabase LOCAL (Docker). Nunca toca a produção.
 #  1. confere Docker e `supabase status`; RECUSA rodar se a API não for 127.0.0.1/localhost;
-#  2. gera uma senha aleatória forte e grava em supabase\demo\demo-credenciais.local.txt (ignorado pelo git);
+#  2. gera uma senha aleatória forte e (depois que o SQL der certo) grava em supabase\demo\demo-credenciais.local.txt (ignorado pelo git);
 #  3. gera um PNG pequeno e envia ao bucket local atend-comprovacoes (demo/print-demo.png);
 #  4. roda supabase\demo\painel-demo.sql com psql dentro do container (senha por variável do psql);
 #  5. imprime as contagens por status e testa o login dos 3 e-mails (só "ok"/"falhou"; a senha nunca é impressa).
@@ -19,8 +19,11 @@ $emails = @('admin@demo.local', 'gestor@demo.local', 'corretor@demo.local')
 function Falha($msg, $codigo = 2) { Write-Host $msg -ForegroundColor Red; exit $codigo }
 
 # 1. Docker + status local
+$ErrorActionPreference = 'Continue'
 docker info *> $null
-if ($LASTEXITCODE -ne 0) { Falha 'Docker não está rodando. Abra o Docker Desktop e rode de novo.' }
+$dockerOk = $LASTEXITCODE -eq 0
+$ErrorActionPreference = 'Stop'
+if (-not $dockerOk) { Falha 'Docker não está rodando. Abra o Docker Desktop e rode de novo.' }
 
 $env_ = @{}
 $ErrorActionPreference = 'Continue'   # o CLI escreve avisos no stderr
@@ -44,10 +47,6 @@ $bytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
 $senha = -join ($bytes[0..23] | ForEach-Object { $alfabeto[$_ % $alfabeto.Length] })
-$arqCred = Join-Path $raiz 'supabase\demo\demo-credenciais.local.txt'
-$linhas = @('Credenciais de demonstração do painel (SÓ no Supabase local; arquivo ignorado pelo git)') + $emails + @("Senha (a mesma para os três): $senha")
-[IO.File]::WriteAllLines($arqCred, $linhas, (New-Object System.Text.UTF8Encoding $false))
-Write-Host "Credenciais gravadas em supabase\demo\demo-credenciais.local.txt"
 
 # 3. PNG pequeno -> bucket local
 Add-Type -AssemblyName System.Drawing
@@ -74,9 +73,19 @@ Write-Host "PNG de demonstração enviado ($($png.Length) bytes)."
 # 4. SQL no container
 docker cp (Join-Path $raiz 'supabase\demo\painel-demo.sql') "${container}:/tmp/painel-demo.sql" | Out-Null
 if ($LASTEXITCODE -ne 0) { Falha 'Falha ao copiar o SQL para o container.' }
-docker exec $container psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -v "senha=$senha" -f /tmp/painel-demo.sql
-if ($LASTEXITCODE -ne 0) { Falha 'painel-demo.sql falhou.' 1 }
+$ErrorActionPreference = 'Continue'
+$saidaSql = docker exec $container psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -v "senha=$senha" -f /tmp/painel-demo.sql 2>&1 | ForEach-Object { "$_".Replace($senha, '***') }
+$codigoSql = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+$saidaSql | ForEach-Object { Write-Host $_ }
+if ($codigoSql -ne 0) { docker exec $container rm -f /tmp/painel-demo.sql | Out-Null; Falha 'painel-demo.sql falhou.' 1 }
 docker exec $container rm -f /tmp/painel-demo.sql | Out-Null
+
+# Credenciais só depois que o SQL deu certo
+$arqCred = Join-Path $raiz 'supabase\demo\demo-credenciais.local.txt'
+$linhas = @('Credenciais de demonstração do painel (SÓ no Supabase local; arquivo ignorado pelo git)') + $emails + @("Senha (a mesma para os três): $senha")
+[IO.File]::WriteAllLines($arqCred, $linhas, (New-Object System.Text.UTF8Encoding $false))
+Write-Host "Credenciais gravadas em supabase\demo\demo-credenciais.local.txt"
 
 # 5. Conferência
 Write-Host ''

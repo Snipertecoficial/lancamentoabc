@@ -14,21 +14,30 @@
 begin;
 
 -- ===== 0. limpeza da demonstração anterior =====
+create temp table d_cor on commit drop as
+  select c.id from public.atend_corretores c where c.whatsapp_e164 like '+5511980000%';
 create temp table d_ids on commit drop as
   select a.id from public.atend_atendimentos a
-  where a.lead_id in (select l.id from public.leads l where l.phone_e164 like '+5511990000%');
+  where a.lead_id in (select l.id from public.leads l where l.phone_e164 like '+5511990000%')
+     or a.corretor_id in (select id from d_cor)
+     or a.contato_anterior_corretor_id in (select id from d_cor);
 
+-- FKs para atend_atendimentos / atend_corretores / atend_comprovacoes: saída, roleta, eventos, mensagens,
+-- ocorrências, comprovações, convites e lacunas (inclusive linhas criadas depois, ao usar o painel na demo)
+update public.atend_roleta set ultimo_corretor_id = null where ultimo_corretor_id in (select id from d_cor);
+delete from public.atend_saida where atendimento_id in (select id from d_ids);
 delete from public.atend_eventos where atendimento_id in (select id from d_ids) or dados->>'demo' = 'true';
 delete from public.atend_mensagens where atendimento_id in (select id from d_ids);
-delete from public.atend_ocorrencias where atendimento_id in (select id from d_ids);
-delete from public.atend_comprovacoes where atendimento_id in (select id from d_ids);
-delete from public.atend_convites where atendimento_id in (select id from d_ids);
+delete from public.atend_ocorrencias where atendimento_id in (select id from d_ids) or corretor_id in (select id from d_cor);
+delete from public.atend_comprovacoes where atendimento_id in (select id from d_ids) or corretor_id in (select id from d_cor);
+delete from public.atend_convites where atendimento_id in (select id from d_ids) or corretor_id in (select id from d_cor);
 delete from public.atend_lacunas where primeiro_atendimento_id in (select id from d_ids) or pergunta like '[demo]%';
 delete from public.atend_atendimentos where id in (select id from d_ids);
 delete from public.leads where phone_e164 like '+5511990000%';
 delete from public.atend_conhecimento where titulo like '[demo]%';
 delete from public.profiles where user_id in (select id from auth.users where email like '%@demo.local');
-delete from public.atend_corretores where whatsapp_e164 like '+5511980000%';
+update public.atend_corretores set user_id = null where user_id in (select id from auth.users where email like '%@demo.local');
+delete from public.atend_corretores where id in (select id from d_cor);
 delete from auth.identities where user_id in (select id from auth.users where email like '%@demo.local');
 delete from auth.users where email like '%@demo.local';
 
@@ -205,9 +214,9 @@ from (values
 insert into public.atend_eventos (atendimento_id, tipo, ator, dados)
 select a.id, e.tipo, e.ator, jsonb_build_object('demo', true)
 from public.atend_atendimentos a
-cross join (values ('entrada', 'sistema'), ('distribuicao_iniciada', 'sistema')) as e(tipo, ator)
+cross join (values ('entrada_registrada', 'sistema'), ('distribuicao_pedida', 'sistema')) as e(tipo, ator)
 where a.lead_id in (select id from public.leads where phone_e164 like '+5511990000%')
-  and (e.tipo = 'entrada' or a.status not in ('novo', 'em_conversa'));
+  and (e.tipo = 'entrada_registrada' or a.status not in ('novo', 'em_conversa'));
 
 -- ===== 8. lacunas (abertas e resolvida) e documentos (um vencido) =====
 insert into public.atend_lacunas (pergunta, embedding, primeiro_atendimento_id, ocorrencias, estado, resposta)
