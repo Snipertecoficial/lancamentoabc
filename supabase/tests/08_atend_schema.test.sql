@@ -54,9 +54,13 @@ begin
       (at_1, 'aceito', 'corretor'), (at_2, 'convite_enviado', 'sistema');
 
     -- estrutura
-    select count(*) into n from pg_class c join pg_namespace s on s.oid = c.relnamespace
-      where s.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity and c.relname like 'atend\_%';
-    out := out || extensions.is(n, 10, 'RLS ligada nas 10 tabelas atend_');
+    out := out || extensions.is(
+      (select array_agg(c.relname::text order by c.relname) from pg_class c join pg_namespace s on s.oid = c.relnamespace
+        where s.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity and c.relname like 'atend\_%'),
+      array['atend_atendimentos', 'atend_comprovacoes', 'atend_config', 'atend_conhecimento', 'atend_convites',
+            'atend_corretores', 'atend_eventos', 'atend_lacunas', 'atend_mensagens', 'atend_ocorrencias',
+            'atend_roleta', 'atend_saida', 'atend_trechos'],
+      'RLS ligada nas 13 tabelas atend_');
     for t in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
              where s.nspname = 'public' and c.relkind = 'r' and c.relname like 'atend\_%' loop
       anon_any := anon_any or has_table_privilege('anon', 'public.' || t, 'select');
