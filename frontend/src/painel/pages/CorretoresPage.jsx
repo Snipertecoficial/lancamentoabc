@@ -63,12 +63,22 @@ function FormCorretor({ corretor, proximaOrdem, onDone, onCancel }) {
 
   const set = (key) => (e) => { setF((p) => ({ ...p, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value })); setConfirmando(false); };
 
+  const mudancas = {};
+  if (corretor) {
+    if (nome !== corretor.nome) mudancas.nome = nome;
+    if (whatsapp !== corretor.whatsapp_e164) mudancas.whatsapp_e164 = whatsapp;
+    if (f.ativo !== corretor.ativo) mudancas.ativo = f.ativo;
+    if (f.plantao !== corretor.plantao) mudancas.plantao = f.plantao;
+    if (JSON.stringify(f.disponibilidade) !== JSON.stringify(corretor.disponibilidade)) mudancas.disponibilidade = f.disponibilidade;
+  }
+
   const gravar = async () => {
     setBusy(true);
     setErro("");
-    const p = { nome, whatsapp_e164: whatsapp, ativo: f.ativo, plantao: f.plantao, disponibilidade: f.disponibilidade };
-    if (corretor) p.id = corretor.id;
-    else p.ordem = proximaOrdem;
+    // Editing sends only what this form changed, so a concurrent change to another field is not overwritten.
+    const p = corretor
+      ? { id: corretor.id, ...mudancas }
+      : { nome, whatsapp_e164: whatsapp, ativo: f.ativo, plantao: f.plantao, disponibilidade: f.disponibilidade, ordem: proximaOrdem };
     const { error } = await supabase.rpc("atend_corretor_salvar", { p });
     if (error) {
       setErro(traduzirErro(error));
@@ -84,6 +94,7 @@ function FormCorretor({ corretor, proximaOrdem, onDone, onCancel }) {
     e.preventDefault();
     setTentou(true);
     if (erroNome || erroWhatsapp || erroDisp || bloqueado || busy) return;
+    if (corretor && Object.keys(mudancas).length === 0) { onDone(); return; }
     if (leads.length > 0 && !confirmando) { setConfirmando(true); return; }
     gravar();
   };
@@ -202,7 +213,7 @@ export default function CorretoresPage() {
     queryKey: [LISTA],
     queryFn: async () => {
       const { data, error } = await supabase.from("atend_corretores").select(COLUMNS)
-        .order("ordem", { ascending: true }).order("nome", { ascending: true });
+        .order("ordem", { ascending: true }).order("id", { ascending: true });
       if (error) throw error;
       return data || [];
     },
@@ -259,7 +270,7 @@ export default function CorretoresPage() {
       <Panel
         label="Lista de corretores"
         title="Corretores"
-        aside={!form && <button type="button" onClick={() => setForm({ corretor: null })} className={btnPrimary}>Novo corretor</button>}
+        aside={!form && lista.isSuccess && <button type="button" onClick={() => setForm({ corretor: null })} className={btnPrimary}>Novo corretor</button>}
       >
         {body}
       </Panel>

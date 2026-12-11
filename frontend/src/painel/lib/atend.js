@@ -72,6 +72,13 @@ const MENSAGEM_22023 = {
   "Este corretor ja esta ligado a outra conta": "Este corretor já está ligado a outra conta.",
   "Conta sem acesso ao painel": "Esta conta já não tem acesso ao painel.",
   "Conta admin nao pode ser desligada aqui": "Conta admin não pode ser desligada aqui.",
+  // Schedule validator (database trigger), prefix "atend:".
+  "horario invalido (esperado objeto por dia)": "Horário inválido: esperado um objeto com os dias.",
+  "horario invalido (dia ou faixas)": "Horário inválido: dia desconhecido ou faixas mal formadas.",
+  'horario invalido (faixa deve ser ["HH:MM","HH:MM"])': "Horário inválido: cada faixa deve ter início e fim no formato HH:MM.",
+  "horario invalido (hora fora do formato HH:MM)": "Horário inválido: use HH:MM, de 00:00 a 23:59 (o fim pode ser 24:00).",
+  "horario invalido (inicio deve ser antes do fim)": "Horário inválido: o início deve ser antes do fim.",
+  "horario de operacao sem nenhuma janela": "O horário de operação precisa de pelo menos uma faixa.",
 };
 
 // Supabase/PostgREST error -> message in Portuguese for the screen.
@@ -81,7 +88,7 @@ export function traduzirErro(error) {
   if (code === "42501") return "Você não tem permissão para esta ação.";
   if (code === "23505") return "Já existe um corretor com esse WhatsApp.";
   if (code === "22023" && error.message) {
-    const msg = error.message.replace(/^atend_\w+:\s*/, "");
+    const msg = error.message.replace(/^atend(_\w+)?:\s*/, "");
     if (MENSAGEM_22023[msg]) return MENSAGEM_22023[msg];
     return msg.charAt(0).toUpperCase() + msg.slice(1);
   }

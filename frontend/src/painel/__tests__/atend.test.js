@@ -112,3 +112,19 @@ describe("traduzirErro: corretores e contas de acesso", () => {
     expect(traduzirErro({ code: "22023", message })).toBe(esperado);
   });
 });
+
+describe("traduzirErro: validador de horário (prefixo atend:)", () => {
+  test.each([
+    ["atend: horario invalido (esperado objeto por dia)", "Horário inválido: esperado um objeto com os dias."],
+    ["atend: horario invalido (dia ou faixas)", "Horário inválido: dia desconhecido ou faixas mal formadas."],
+    ["atend: horario invalido (faixa deve ser [\"HH:MM\",\"HH:MM\"])", "Horário inválido: cada faixa deve ter início e fim no formato HH:MM."],
+    ["atend: horario invalido (hora fora do formato HH:MM)", "Horário inválido: use HH:MM, de 00:00 a 23:59 (o fim pode ser 24:00)."],
+    ["atend: horario invalido (inicio deve ser antes do fim)", "Horário inválido: o início deve ser antes do fim."],
+    ["atend: horario de operacao sem nenhuma janela", "O horário de operação precisa de pelo menos uma faixa."],
+  ])("22023 %s", (message, esperado) => {
+    expect(traduzirErro({ code: "22023", message })).toBe(esperado);
+  });
+  test("prefixo atend_xxx: continua sendo removido", () => {
+    expect(traduzirErro({ code: "22023", message: "atend_marcar: algo novo" })).toBe("Algo novo");
+  });
+});

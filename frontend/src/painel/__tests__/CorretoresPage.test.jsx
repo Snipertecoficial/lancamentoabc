@@ -152,6 +152,8 @@ describe("lista", () => {
     await mount();
     const q = mockQueries.find((x) => x.table === "atend_corretores");
     expect(q.calls).toContainEqual(["order", "ordem", { ascending: true }]);
+    expect(q.calls).toContainEqual(["order", "id", { ascending: true }]);
+    expect(q.calls.some((c) => c[0] === "order" && c[1] === "nome")).toBe(false);
     expect(q.calls.some((c) => c[0] === "eq" && c[1] === "ativo")).toBe(false);
   });
 
@@ -295,7 +297,7 @@ describe("criar e editar", () => {
     expect(field("Nome").value).toBe("Fábio Novo");
   });
 
-  test("editar preenche o formulário e envia id e todos os campos, sem ordem", async () => {
+  test("editar preenche o formulário e envia só id e o campo alterado", async () => {
     await mount();
     await click(byAria("Editar Davi Dois"));
     expect(field("Nome").value).toBe("Davi Dois");
@@ -305,16 +307,50 @@ describe("criar e editar", () => {
     expect(byAria("Segunda faixa 1 início").value).toBe("08:00");
     await type(field("Nome"), "Davi Silva");
     await click(btn("Salvar"));
+    expect(payload()).toEqual([{ id: C2, nome: "Davi Silva" }]);
+  });
+
+  test("editar várias coisas envia só essas chaves", async () => {
+    await mount();
+    await click(byAria("Editar Davi Dois"));
+    await type(field("WhatsApp"), "+55 11 98888-0000");
+    await click(field("Plantão"));
+    await type(byAria("Segunda faixa 1 fim"), "17:00");
+    await click(btn("Salvar"));
     expect(payload()).toEqual([
-      { id: C2, nome: "Davi Silva", whatsapp_e164: "+5511988887777", ativo: true, plantao: true, disponibilidade: { seg: [["08:00", "18:00"]] } },
+      { id: C2, whatsapp_e164: "+5511988880000", plantao: false, disponibilidade: { seg: [["08:00", "17:00"]] } },
     ]);
   });
 
-  test("editar quem é 'sempre disponível' envia disponibilidade null", async () => {
+  test("passar para 'sempre disponível' envia disponibilidade null", async () => {
+    await mount();
+    await click(byAria("Editar Davi Dois"));
+    await click(field("Sempre disponível"));
+    await click(btn("Salvar"));
+    expect(payload()).toEqual([{ id: C2, disponibilidade: null }]);
+  });
+
+  test("nada alterado: não chama a rpc e fecha o formulário", async () => {
     await mount();
     await click(byAria("Editar Carla Corretora"));
     await click(btn("Salvar"));
-    expect(payload()[0].disponibilidade).toBeNull();
+    expect(rpcCalls("atend_corretor_salvar")).toHaveLength(0);
+    expect(container.querySelector("form")).toBeNull();
+  });
+
+  test("espaços no nome e WhatsApp formatado igual ao salvo contam como nada alterado", async () => {
+    await mount();
+    await click(byAria("Editar Carla Corretora"));
+    await type(field("Nome"), "  Carla Corretora ");
+    await type(field("WhatsApp"), "+55 (11) 94038-3680");
+    await click(btn("Salvar"));
+    expect(rpcCalls("atend_corretor_salvar")).toHaveLength(0);
+  });
+
+  test("Novo corretor só aparece com a lista carregada", async () => {
+    R.table.atend_corretores = { data: null, error: { message: "boom" } };
+    await mount();
+    expect(btn("Novo corretor")).toBeUndefined();
   });
 
   test("cancelar fecha o formulário sem enviar", async () => {
@@ -348,9 +384,7 @@ describe("desativar", () => {
     expect(rpcCalls("atend_corretor_salvar")).toHaveLength(0);
     expect(text()).toContain("2 leads em andamento");
     await click(btn("Sim, desativar"));
-    expect(payload()).toEqual([
-      { id: C1, nome: "Carla Corretora", whatsapp_e164: "+5511940383680", ativo: false, plantao: false, disponibilidade: null },
-    ]);
+    expect(payload()).toEqual([{ id: C1, ativo: false }]);
   });
 
   test("Voltar na confirmação não salva", async () => {
@@ -370,7 +404,7 @@ describe("desativar", () => {
     await click(field("Ativo"));
     expect(text()).not.toContain("Ele sai da roleta");
     await click(btn("Salvar"));
-    expect(payload()[0].ativo).toBe(false);
+    expect(payload()).toEqual([{ id: C1, ativo: false }]);
   });
 
   test("falha ao verificar os leads abertos: avisa e não deixa salvar a desativação", async () => {
@@ -389,7 +423,7 @@ describe("desativar", () => {
     await click(field("Ativo"));
     await click(btn("Salvar"));
     expect(rpcCalls("atend_corretor_abertos")).toHaveLength(0);
-    expect(payload()[0].ativo).toBe(true);
+    expect(payload()).toEqual([{ id: C3, ativo: true }]);
   });
 
   test("erro ao salvar na confirmação aparece no formulário em português", async () => {
