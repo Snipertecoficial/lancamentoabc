@@ -130,7 +130,7 @@ Cada ação de escrita grava em `atend_eventos` quem fez e quando, como as funç
   - **aceitos:** os que tiveram `aceito_em`;
   - **comprovados:** os que tiveram `comprovado_em`;
   - **sem aceite:** distribuídos que ainda não têm `aceito_em`;
-  - **sem comprovação:** aceitos sem `comprovado_em` cujo prazo de print já venceu;
+  - **sem comprovação:** aceitos sem `comprovado_em` em que a comprovação do dono atual venceu sem print recebido. Print recebido que aguarda decisão do gestor não conta, nem comprovação antiga de outro corretor;
   - **redistribuídos:** os que tiveram convite para mais de um corretor ou voltaram à roleta.
 - **Tempos (média e mediana):**
   - **velocidade do corretor:** do envio ao clique do convite aceito (`respondido_em − enviado_em`);
