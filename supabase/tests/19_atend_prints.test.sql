@@ -29,8 +29,9 @@ begin
       array['image/jpeg', 'image/png', 'image/webp'],
       'bucket: so jpeg, png e webp');
     out := out || extensions.is((select count(*)::int from pg_policies where schemaname = 'storage'
-        and (coalesce(qual, '') || coalesce(with_check, '')) like '%atend-comprovacoes%'), 0,
-      'bucket: nenhuma policy de storage para o bucket (sem acesso de anon/authenticated)');
+        and (coalesce(qual, '') || coalesce(with_check, '')) like '%atend-comprovacoes%'
+        and not (policyname = 'atend_prints_ler' and cmd = 'SELECT' and roles = '{authenticated}')), 0,
+      'bucket: so a policy atend_prints_ler (select, authenticated) toca o bucket; nada para anon nem escrita');
 
     -- ===== assinatura (segredo de teste so dentro da transacao) =====
     delete from vault.secrets where name = 'atend_n8n_secret';
