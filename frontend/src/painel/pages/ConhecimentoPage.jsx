@@ -116,7 +116,7 @@ export default function ConhecimentoPage() {
           <li key={l.id} data-lacuna={l.id} className="min-w-0 rounded-xl border border-white/[0.06] bg-[#0A1930]/60 p-4">
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
               <p className="min-w-0 break-words text-[15px] font-medium text-[#F0F5FA]">{l.pergunta}</p>
-              {docs.isSuccess && !titulos.has(`Lacuna ${l.id}`) && (
+              {docs.data && !titulos.has(`Lacuna ${l.id}`) && (
                 <span className="rounded-full border border-[#F0C674]/40 px-2 py-0.5 text-[12px] text-[#F0C674]">Aguardando ingestão</span>
               )}
             </div>

@@ -70,7 +70,7 @@ function ConfigForm({ inicial, onSalvo, onAviso }) {
       setBusy(false);
       return;
     }
-    await onSalvo();
+    await onSalvo(mudancas);
     onAviso({ ok: true, msg: "Configuração salva." });
   };
 
@@ -165,10 +165,14 @@ export default function ConfigPage() {
 
   // Rebuilds the form from the config now stored: new baseline, local edits dropped.
   const refazer = (data) => { setSnap(data); setVersao((v) => v + 1); };
-  // After a save the form is rebuilt from the freshly read config, so its baseline is what is now stored.
-  const aposSalvar = async () => {
+  // After a save (the rpc returns void) the new baseline is the old one plus what was sent, applied at once and
+  // written to the cache, so a failed refetch cannot bring the old values back. The refetch then confirms it,
+  // or, if another session changed something meanwhile, raises the "mudou em outra sessão" notice.
+  const aposSalvar = async (enviadas) => {
+    const novo = { ...snap, ...enviadas };
+    qc.setQueryData(["atend_config_ler"], novo);
+    refazer(novo);
     await qc.invalidateQueries({ queryKey: ["atend_config_ler"] });
-    refazer(qc.getQueryData(["atend_config_ler"]));
   };
   const mudouFora = !!cfg.data && !!snap && !igual(cfg.data, snap);
 

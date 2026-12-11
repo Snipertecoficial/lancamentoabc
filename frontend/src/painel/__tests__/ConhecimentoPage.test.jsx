@@ -209,6 +209,14 @@ describe("respondidas", () => {
     expect(achar(resp(4), "respondida 4").textContent).not.toContain("Aguardando ingestão");
   });
 
+  test("o selo não some quando o refetch dos documentos falha", async () => {
+    await mount();
+    R.docs = { data: null, error: { message: "boom" } };
+    await act(async () => { await client.refetchQueries({ queryKey: ["atend_conhecimento"] }); });
+    await flush();
+    expect(achar(resp(3), "respondida 3").textContent).toContain("Aguardando ingestão");
+  });
+
   test("sem respondidas: estado vazio", async () => {
     R.resolvidas = { data: [], error: null };
     await mount();

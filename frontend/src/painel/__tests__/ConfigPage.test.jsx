@@ -349,6 +349,20 @@ describe("refetch em segundo plano", () => {
     expect(container.querySelector('[data-testid="aviso-mudou"]')).toBeNull();
   });
 
+  test("salvar com sucesso e o refetch seguinte falhando: o form mantém os valores salvos e não avisa nada", async () => {
+    await mount();
+    await type(field("Máximo de ciclos"), "4");
+    R.rpc.atend_config_ler = { data: null, error: { message: "boom" } };
+    await click(btn("Salvar"));
+    expect(salvos()).toEqual([{ max_ciclos: 4 }]);
+    expect(field("Máximo de ciclos").value).toBe("4");
+    expect(container.querySelector('[data-testid="aviso-mudou"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(aviso().textContent).toContain("Configuração salva");
+    await click(btn("Salvar"));
+    expect(rpcCalls("atend_config_salvar")).toHaveLength(1);
+  });
+
   test("o próprio salvar não dispara o aviso de mudança", async () => {
     await mount();
     await type(field("Máximo de ciclos"), "4");
