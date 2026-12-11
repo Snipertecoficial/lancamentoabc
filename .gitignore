@@ -93,3 +93,6 @@ credentials.json
 # Supabase local (estado do CLI)
 supabase/.temp/
 supabase/.branches/
+
+# Dados de demonstração locais (credenciais geradas)
+supabase/demo/*.local.*
