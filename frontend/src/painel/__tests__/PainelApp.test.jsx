@@ -1,0 +1,123 @@
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+// react-router-dom v7 cannot be resolved by this Jest, so the router is a minimal stand-in that
+// matches the declared <Route>s against mockPath (the Layout route is skipped: it only draws chrome).
+let mockPath = "/painel";
+jest.mock("react-router-dom", () => {
+  const R = require("react");
+  const Route = () => null;
+  const matches = (pattern, path) => new RegExp(`^${pattern.replace(/:[^/]+/g, "[^/]+")}$`).test(path);
+  const Routes = ({ children }) => {
+    const layout = R.Children.toArray(children)[0];
+    const routes = R.Children.toArray(layout.props.children).map((c) => c.props);
+    const hit = routes.find((r) => (r.index ? mockPath === "/painel" : r.path !== "*" && matches(`/painel/${r.path}`, mockPath)))
+      || routes.find((r) => r.path === "*");
+    return hit.element;
+  };
+  return {
+    Routes,
+    Route,
+    Navigate: ({ to }) => <div data-testid="navigate" data-to={to} />,
+    Link: ({ to, children, ...p }) => <a href={to} {...p}>{children}</a>,
+    useNavigate: () => jest.fn(),
+    useParams: () => ({}),
+  };
+}, { virtual: true });
+
+jest.mock("../Layout", () => ({ __esModule: true, default: () => null }));
+jest.mock("../noindex", () => ({ useNoIndex: () => {} }));
+jest.mock("../head", () => ({ usePanelTitle: () => {}, useViewportFitCover: () => {} }));
+jest.mock("../pages/FunilPage", () => ({ __esModule: true, default: () => <div data-testid="funil" /> }));
+
+const mockAuth = {
+  getSession: jest.fn(),
+  signOut: jest.fn(),
+  onAuthStateChange: jest.fn(),
+};
+const mockRpc = jest.fn();
+jest.mock("../supabase", () => ({
+  supabase: {
+    auth: mockAuth,
+    rpc: (...a) => mockRpc(...a),
+    from() {
+      const b = new Proxy({}, {
+        get(_, prop) {
+          if (prop === "then") return (ok, ko) => Promise.resolve({ data: [], count: 0, error: null }).then(ok, ko);
+          return () => b;
+        },
+      });
+      return b;
+    },
+  },
+}));
+
+const PainelApp = require("../PainelApp").default;
+
+let root, container, client;
+async function open(path, papel) {
+  mockPath = path;
+  // CRA resets mock implementations before each test, so everything is set here.
+  mockAuth.onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe: jest.fn() } } });
+  mockAuth.signOut.mockResolvedValue({ error: null });
+  mockAuth.getSession.mockResolvedValue({ data: { session: { user: { email: "u@x.com" } } }, error: null });
+  mockRpc.mockImplementation((name) => Promise.resolve(
+    name === "atend_painel_papel" ? { data: papel, error: null } : { data: { recebidos: 0 }, error: null },
+  ));
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => { root.render(<QueryClientProvider client={client}><PainelApp /></QueryClientProvider>); });
+  for (let i = 0; i < 5; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  }
+}
+afterEach(async () => {
+  await act(async () => { root.unmount(); });
+  container.remove();
+  client.clear();
+});
+
+const navTo = () => { const n = container.querySelector('[data-testid="navigate"]'); return n && n.getAttribute("data-to"); };
+const visaoGeral = () => [...container.querySelectorAll("h1")].some((h) => h.textContent === "Visão geral");
+
+test("corretor on /painel/funil is sent to meus-leads and never sees the funnel", async () => {
+  await open("/painel/funil", "corretor");
+  expect(navTo()).toBe("/painel/meus-leads");
+  expect(container.querySelector('[data-testid="funil"]')).toBeNull();
+});
+
+test("corretor on /painel/operacao is sent to meus-leads and never sees the overview", async () => {
+  await open("/painel/operacao", "corretor");
+  expect(navTo()).toBe("/painel/meus-leads");
+  expect(visaoGeral()).toBe(false);
+});
+
+test("gestor on /painel/funil is redirected to the operation home", async () => {
+  await open("/painel/funil", "gestor");
+  expect(navTo()).toBe("/painel/operacao");
+  expect(container.querySelector('[data-testid="funil"]')).toBeNull();
+});
+
+test("gestor on /painel/operacao sees the overview", async () => {
+  await open("/painel/operacao", "gestor");
+  expect(navTo()).toBeNull();
+  expect(visaoGeral()).toBe(true);
+});
+
+test("gestor on /painel/operacao/atendimentos sees the list", async () => {
+  await open("/painel/operacao/atendimentos", "gestor");
+  expect(navTo()).toBeNull();
+  expect([...container.querySelectorAll("h1")].some((h) => h.textContent === "Atendimentos")).toBe(true);
+});
+
+test("admin keeps the funnel", async () => {
+  await open("/painel/funil", "admin");
+  expect(navTo()).toBeNull();
+  expect(container.querySelector('[data-testid="funil"]')).not.toBeNull();
+});

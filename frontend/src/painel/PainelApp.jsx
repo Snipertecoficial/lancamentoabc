@@ -10,6 +10,8 @@ import LeadPage from "./pages/LeadPage";
 import AoVivoPage from "./pages/AoVivoPage";
 import AnunciosPage from "./pages/AnunciosPage";
 import MeusLeadsPage from "./pages/MeusLeadsPage";
+import OperacaoPage from "./pages/OperacaoPage";
+import AtendimentosPage from "./pages/AtendimentosPage";
 import { Empty } from "./pages/parts";
 
 // The funnel brings Recharts: its own chunk, loaded only when the screen opens.
@@ -44,8 +46,8 @@ export default function PainelApp() {
             <Route path="funil" element={guarded(ADMIN, <Suspense fallback={<p className="text-[14px] text-[#8E8E8E]">Carregando o funil…</p>}><FunilPage /></Suspense>)} />
             <Route path="anuncios" element={guarded(ADMIN, <AnunciosPage />)} />
             <Route path="ao-vivo" element={guarded(ADMIN, <AoVivoPage />)} />
-            <Route path="operacao" element={guarded(OPERACAO, <EmConstrucao />)} />
-            <Route path="operacao/atendimentos" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao" element={guarded(OPERACAO, <OperacaoPage />)} />
+            <Route path="operacao/atendimentos" element={guarded(OPERACAO, <AtendimentosPage />)} />
             <Route path="operacao/atendimentos/:id" element={guarded(OPERACAO, <EmConstrucao />)} />
             <Route path="operacao/ocorrencias" element={guarded(OPERACAO, <EmConstrucao />)} />
             <Route path="operacao/corretores" element={guarded(OPERACAO, <EmConstrucao />)} />
