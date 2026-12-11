@@ -4,8 +4,8 @@ import { MessageCircle } from "lucide-react";
 import { supabase } from "../supabase";
 import ConfirmAction from "../ConfirmAction";
 import { Panel, LoadError, Empty } from "./parts";
-import { STATUS_LABEL, OCORRENCIA_LABEL, OCORRENCIA_STATUS_LABEL, formatDuracao } from "../lib/atend";
-import { abrirPrint } from "../lib/print";
+import { STATUS_LABEL, OCORRENCIA_LABEL, OCORRENCIA_STATUS_LABEL, formatDuracao, paresInteresse } from "../lib/atend";
+import { usePrint, PrintAviso } from "../PrintLink";
 import { formatPhoneBR, formatShortDateTimeBR, waLink } from "../lib/format";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
@@ -22,54 +22,15 @@ const TABS = [
 
 const OCORRENCIA_COLUMNS = "id,atendimento_id,corretor_id,tipo,ocorrida_em,prazo_s,tempo_resposta_s,status,observacao";
 
-// "dormitorios_min" -> "Dormitorios min"
-const rotulo = (k) => { const s = String(k).replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
-
-// interesse comes as null or an object: keep only the pairs that have a value.
-function paresInteresse(interesse) {
-  if (!interesse || typeof interesse !== "object" || Array.isArray(interesse)) return [];
-  return Object.entries(interesse).flatMap(([k, v]) => {
-    let valor = v;
-    if (Array.isArray(v)) valor = v.filter((x) => x !== null && x !== undefined && String(x).trim() !== "").join(", ");
-    else if (typeof v === "boolean") valor = v ? "Sim" : "Não";
-    else if (v && typeof v === "object") return [];
-    if (valor === null || valor === undefined || String(valor).trim() === "") return [];
-    return [[rotulo(k), String(valor)]];
-  });
-}
-
 function aceitoHa(aceitoEm) {
   const t = Date.parse(aceitoEm);
   return Number.isNaN(t) ? "—" : formatDuracao((Date.now() - t) / 1000);
 }
 
-const PRINT_MSG = {
-  indisponivel: "O print não está mais disponível.",
-  falha: "Não foi possível abrir o print.",
-};
-
 function LeadCard({ lead, onMarcar }) {
-  const [printErro, setPrintErro] = useState("");
-  const [printUrl, setPrintUrl] = useState("");
-  const [abrindo, setAbrindo] = useState(false);
+  const print = usePrint(lead.print_path);
   const wa = waLink(lead.cliente_telefone);
   const pares = paresInteresse(lead.interesse);
-
-  const verPrint = async () => {
-    if (abrindo) return;
-    setAbrindo(true);
-    setPrintErro("");
-    setPrintUrl("");
-    const r = await abrirPrint(lead.print_path);
-    setAbrindo(false);
-    if (r.url) {
-      // Blocked pop-ups (mobile Safari, in-app browsers) return null: offer the link instead.
-      // "noopener" would make window.open return null even on success, so detach the opener by hand.
-      const w = window.open(r.url, "_blank");
-      if (w) w.opener = null;
-      else { setPrintErro(PRINT_MSG.falha); setPrintUrl(r.url); }
-    } else setPrintErro(PRINT_MSG[r.erro] || PRINT_MSG.falha);
-  };
 
   const btn = `inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-[14px] font-medium transition-colors md:h-9 ${focusRing}`;
   return (
@@ -107,7 +68,7 @@ function LeadCard({ lead, onMarcar }) {
           </a>
         )}
         {lead.print_path && (
-          <button type="button" onClick={verPrint} disabled={abrindo} className={`${btn} border border-white/15 text-[#E8EEF5] hover:border-[#7DB4E8] hover:text-white disabled:opacity-50`}>
+          <button type="button" onClick={print.abrir} disabled={print.abrindo} className={`${btn} border border-white/15 text-[#E8EEF5] hover:border-[#7DB4E8] hover:text-white disabled:opacity-50`}>
             Ver print
           </button>
         )}
@@ -128,12 +89,7 @@ function LeadCard({ lead, onMarcar }) {
           />
         )}
       </div>
-      {printErro && (
-        <p role="status" className="mt-2 text-[14px] text-[#F0A8A8]">
-          {printErro}
-          {printUrl && <> <a href={printUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-[#7DB4E8] underline">Abrir print</a></>}
-        </p>
-      )}
+      <PrintAviso erro={print.erro} url={print.url} />
     </li>
   );
 }

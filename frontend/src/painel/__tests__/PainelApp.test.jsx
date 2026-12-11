@@ -24,7 +24,7 @@ jest.mock("react-router-dom", () => {
     Navigate: ({ to }) => <div data-testid="navigate" data-to={to} />,
     Link: ({ to, children, ...p }) => <a href={to} {...p}>{children}</a>,
     useNavigate: () => jest.fn(),
-    useParams: () => ({}),
+    useParams: () => ({ id: "aaaaaaaa-0000-0000-0000-000000000001" }),
   };
 }, { virtual: true });
 
@@ -47,6 +47,7 @@ jest.mock("../supabase", () => ({
       const b = new Proxy({}, {
         get(_, prop) {
           if (prop === "then") return (ok, ko) => Promise.resolve({ data: [], count: 0, error: null }).then(ok, ko);
+          if (prop === "maybeSingle") return () => Promise.resolve({ data: null, error: null });
           return () => b;
         },
       });
@@ -114,6 +115,18 @@ test("gestor on /painel/operacao/atendimentos sees the list", async () => {
   await open("/painel/operacao/atendimentos", "gestor");
   expect(navTo()).toBeNull();
   expect([...container.querySelectorAll("h1")].some((h) => h.textContent === "Atendimentos")).toBe(true);
+});
+
+test("gestor on /painel/operacao/atendimentos/:id sees the attendance detail", async () => {
+  await open("/painel/operacao/atendimentos/aaaaaaaa-0000-0000-0000-000000000001", "gestor");
+  expect(navTo()).toBeNull();
+  expect([...container.querySelectorAll("h1")].some((h) => h.textContent === "Detalhe do atendimento")).toBe(true);
+});
+
+test("corretor on /painel/operacao/atendimentos/:id is sent to the broker screen", async () => {
+  await open("/painel/operacao/atendimentos/aaaaaaaa-0000-0000-0000-000000000001", "corretor");
+  expect(navTo()).toBe("/painel/meus-leads");
+  expect([...container.querySelectorAll("h1")].some((h) => h.textContent === "Detalhe do atendimento")).toBe(false);
 });
 
 test("admin keeps the funnel", async () => {

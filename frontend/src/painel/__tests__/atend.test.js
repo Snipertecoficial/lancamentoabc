@@ -1,4 +1,4 @@
-import { STATUS_LABEL, OCORRENCIA_LABEL, OCORRENCIA_STATUS_LABEL, formatDuracao, traduzirErro } from "../lib/atend";
+import { STATUS_LABEL, OCORRENCIA_LABEL, OCORRENCIA_STATUS_LABEL, formatDuracao, traduzirErro, paresInteresse } from "../lib/atend";
 
 test("status labels cover the 9 statuses in Portuguese", () => {
   expect(STATUS_LABEL).toEqual({
@@ -60,5 +60,33 @@ describe("traduzirErro", () => {
   });
   test("other codes -> generic", () => {
     expect(traduzirErro({ code: "XX000", message: "boom" })).toBe("Não foi possível concluir. Tente de novo.");
+  });
+});
+
+describe("traduzirErro: ações do gestor (corridas)", () => {
+  test.each([
+    ["atend_devolver_roleta: atendimento inexistente, sem dono ou fora de andamento", "Este atendimento não está mais em andamento com um corretor."],
+    ["atend_devolver_roleta: observacao obrigatoria", "Escreva a observação."],
+    ["atend_assumir: corretor inexistente ou inativo", "Este corretor não está mais ativo."],
+    ["atend_assumir: atendimento inexistente ou encerrado", "Este atendimento não existe ou já foi encerrado."],
+    ["atend_registrar_falha: atendimento inexistente ou sem dono", "Este atendimento não existe ou está sem corretor."],
+    ["atend_revisar_comprovacao: comprovacao inexistente", "Esta comprovação não existe mais."],
+    ["atend_revisar_comprovacao: comprovacao ja decidida", "Esta comprovação já foi decidida."],
+    ["atend_revisar_ocorrencia: ocorrencia inexistente", "Esta ocorrência não existe mais."],
+    ["Atendimento nao encontrado", "Atendimento não encontrado."],
+  ])("%s", (message, esperado) => {
+    expect(traduzirErro({ code: "22023", message })).toBe(esperado);
+  });
+});
+
+describe("paresInteresse", () => {
+  test("mantém só pares com valor, com rótulo legível", () => {
+    expect(paresInteresse({ dormitorios_min: 3, vagas: "", fumante: false, extras: ["a", " ", "b"], aninhado: { x: 1 }, nulo: null }))
+      .toEqual([["Dormitorios min", "3"], ["Fumante", "Não"], ["Extras", "a, b"]]);
+  });
+  test("null, lista e texto viram lista vazia", () => {
+    expect(paresInteresse(null)).toEqual([]);
+    expect(paresInteresse([1])).toEqual([]);
+    expect(paresInteresse("x")).toEqual([]);
   });
 });
