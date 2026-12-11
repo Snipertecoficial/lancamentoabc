@@ -57,6 +57,21 @@ const MENSAGEM_22023 = {
   "ocorrencia inexistente": "Esta ocorrência não existe mais.",
   "status deve ser confirmada ou descartada": "Escolha confirmar ou descartar.",
   "Atendimento nao encontrado": "Atendimento não encontrado.",
+  // Broker registration and access accounts.
+  "nome deve ter de 2 a 80 caracteres": "O nome deve ter de 2 a 80 caracteres.",
+  "WhatsApp fora do formato E.164": "Informe o WhatsApp com + e código do país, só números. Ex.: +5511940383680.",
+  "nome e WhatsApp sao obrigatorios": "Informe o nome e o WhatsApp.",
+  "corretor inexistente": "Este corretor não existe mais.",
+  "ids repetidos ou nulos": "A lista de corretores mudou. Recarregue a página e tente de novo.",
+  "Papel invalido": "Escolha o papel: gestor ou corretor.",
+  "Corretor exige o cadastro do corretor": "Escolha o corretor desta conta.",
+  "Gestor nao leva cadastro de corretor": "Conta de gestor não é ligada a um corretor.",
+  "Conta nao encontrada: crie a conta no Supabase Auth primeiro": "Conta não encontrada. Crie a conta no Supabase (Authentication → Add user) primeiro.",
+  "Esta conta ja e admin": "Esta conta já é admin.",
+  "Corretor nao encontrado": "Corretor não encontrado.",
+  "Este corretor ja esta ligado a outra conta": "Este corretor já está ligado a outra conta.",
+  "Conta sem acesso ao painel": "Esta conta já não tem acesso ao painel.",
+  "Conta admin nao pode ser desligada aqui": "Conta admin não pode ser desligada aqui.",
 };
 
 // Supabase/PostgREST error -> message in Portuguese for the screen.

@@ -13,6 +13,9 @@ import MeusLeadsPage from "./pages/MeusLeadsPage";
 import OperacaoPage from "./pages/OperacaoPage";
 import AtendimentosPage from "./pages/AtendimentosPage";
 import AtendimentoPage from "./pages/AtendimentoPage";
+import OcorrenciasPage from "./pages/OcorrenciasPage";
+import CorretoresPage from "./pages/CorretoresPage";
+import CorretorPage from "./pages/CorretorPage";
 import { Empty } from "./pages/parts";
 
 // The funnel brings Recharts: its own chunk, loaded only when the screen opens.
@@ -22,7 +25,7 @@ const ADMIN = ["admin"];
 const OPERACAO = ["admin", "gestor"];
 const CORRETOR = ["corretor"];
 
-// Placeholder until the screens of tasks 7 to 11 exist.
+// Placeholder until the screens of task 11 exist.
 const EmConstrucao = () => <Empty title="Em construção">Esta tela ainda está sendo feita.</Empty>;
 
 const guarded = (papeis, element) => <SoPapel papeis={papeis}>{element}</SoPapel>;
@@ -50,9 +53,9 @@ export default function PainelApp() {
             <Route path="operacao" element={guarded(OPERACAO, <OperacaoPage />)} />
             <Route path="operacao/atendimentos" element={guarded(OPERACAO, <AtendimentosPage />)} />
             <Route path="operacao/atendimentos/:id" element={guarded(OPERACAO, <AtendimentoPage />)} />
-            <Route path="operacao/ocorrencias" element={guarded(OPERACAO, <EmConstrucao />)} />
-            <Route path="operacao/corretores" element={guarded(OPERACAO, <EmConstrucao />)} />
-            <Route path="operacao/corretores/:id" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/ocorrencias" element={guarded(OPERACAO, <OcorrenciasPage />)} />
+            <Route path="operacao/corretores" element={guarded(OPERACAO, <CorretoresPage />)} />
+            <Route path="operacao/corretores/:id" element={guarded(OPERACAO, <CorretorPage />)} />
             <Route path="operacao/conhecimento" element={guarded(OPERACAO, <EmConstrucao />)} />
             <Route path="operacao/config" element={guarded(OPERACAO, <EmConstrucao />)} />
             <Route path="meus-leads" element={guarded(CORRETOR, <MeusLeadsPage />)} />

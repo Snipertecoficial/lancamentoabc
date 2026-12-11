@@ -66,7 +66,9 @@ async function open(path, papel) {
   mockAuth.signOut.mockResolvedValue({ error: null });
   mockAuth.getSession.mockResolvedValue({ data: { session: { user: { email: "u@x.com" } } }, error: null });
   mockRpc.mockImplementation((name) => Promise.resolve(
-    name === "atend_painel_papel" ? { data: papel, error: null } : { data: { recebidos: 0 }, error: null },
+    name === "atend_painel_papel" ? { data: papel, error: null }
+      : name === "atend_contas_painel" ? { data: [], error: null }
+        : { data: { recebidos: 0 }, error: null },
   ));
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   container = document.createElement("div");
@@ -128,6 +130,42 @@ test("corretor on /painel/operacao/atendimentos/:id is sent to the broker screen
   expect(navTo()).toBe("/painel/meus-leads");
   expect([...container.querySelectorAll("h1")].some((h) => h.textContent === "Detalhe do atendimento")).toBe(false);
 });
+
+const h1 = (t) => [...container.querySelectorAll("h1")].some((h) => h.textContent === t);
+
+test("gestor on /painel/operacao/ocorrencias sees the occurrences list, not the placeholder", async () => {
+  await open("/painel/operacao/ocorrencias", "gestor");
+  expect(navTo()).toBeNull();
+  expect(h1("Ocorrências")).toBe(true);
+  expect(container.textContent).not.toContain("Em construção");
+});
+
+test("gestor on /painel/operacao/corretores sees the brokers without the accounts block", async () => {
+  await open("/painel/operacao/corretores", "gestor");
+  expect(navTo()).toBeNull();
+  expect(h1("Corretores")).toBe(true);
+  expect(container.querySelector('section[aria-label="Contas de acesso"]')).toBeNull();
+});
+
+test("admin on /painel/operacao/corretores also gets the accounts block", async () => {
+  await open("/painel/operacao/corretores", "admin");
+  expect(navTo()).toBeNull();
+  expect(container.querySelector('section[aria-label="Contas de acesso"]')).not.toBeNull();
+});
+
+test("gestor on /painel/operacao/corretores/:id sees the broker profile", async () => {
+  await open("/painel/operacao/corretores/aaaaaaaa-0000-0000-0000-000000000001", "gestor");
+  expect(navTo()).toBeNull();
+  expect(container.textContent).not.toContain("Em construção");
+  expect(container.textContent).toContain("Corretor não encontrado.");
+});
+
+test.each(["ocorrencias", "corretores", "corretores/aaaaaaaa-0000-0000-0000-000000000001"])(
+  "corretor on /painel/operacao/%s is sent to the broker screen", async (rota) => {
+    await open(`/painel/operacao/${rota}`, "corretor");
+    expect(navTo()).toBe("/painel/meus-leads");
+  },
+);
 
 test("admin keeps the funnel", async () => {
   await open("/painel/funil", "admin");

@@ -90,3 +90,25 @@ describe("paresInteresse", () => {
     expect(paresInteresse("x")).toEqual([]);
   });
 });
+
+describe("traduzirErro: corretores e contas de acesso", () => {
+  test.each([
+    ["atend_corretor_salvar: nome deve ter de 2 a 80 caracteres", "O nome deve ter de 2 a 80 caracteres."],
+    ["atend_corretor_salvar: WhatsApp fora do formato E.164", "Informe o WhatsApp com + e código do país, só números. Ex.: +5511940383680."],
+    ["atend_corretor_salvar: nome e WhatsApp sao obrigatorios", "Informe o nome e o WhatsApp."],
+    ["atend_corretor_salvar: corretor inexistente", "Este corretor não existe mais."],
+    ["atend_corretores_reordenar: corretor inexistente", "Este corretor não existe mais."],
+    ["atend_corretores_reordenar: ids repetidos ou nulos", "A lista de corretores mudou. Recarregue a página e tente de novo."],
+    ["Papel invalido", "Escolha o papel: gestor ou corretor."],
+    ["Corretor exige o cadastro do corretor", "Escolha o corretor desta conta."],
+    ["Gestor nao leva cadastro de corretor", "Conta de gestor não é ligada a um corretor."],
+    ["Conta nao encontrada: crie a conta no Supabase Auth primeiro", "Conta não encontrada. Crie a conta no Supabase (Authentication → Add user) primeiro."],
+    ["Esta conta ja e admin", "Esta conta já é admin."],
+    ["Corretor nao encontrado", "Corretor não encontrado."],
+    ["Este corretor ja esta ligado a outra conta", "Este corretor já está ligado a outra conta."],
+    ["Conta sem acesso ao painel", "Esta conta já não tem acesso ao painel."],
+    ["Conta admin nao pode ser desligada aqui", "Conta admin não pode ser desligada aqui."],
+  ])("22023 %s", (message, esperado) => {
+    expect(traduzirErro({ code: "22023", message })).toBe(esperado);
+  });
+});
