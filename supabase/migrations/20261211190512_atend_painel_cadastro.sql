@@ -225,7 +225,8 @@ begin
         pausa_ciclo_s = v_novo.pausa_ciclo_s,
         retorno_mesmo_corretor_dias = v_novo.retorno_mesmo_corretor_dias,
         horario_operacao = v_novo.horario_operacao,
-        gestores_whatsapp = v_novo.gestores_whatsapp;
+        gestores_whatsapp = v_novo.gestores_whatsapp
+    where c.id;
 
   if v_novo.prazo_aceite_s is distinct from v_ant.prazo_aceite_s then
     v_antes := v_antes || jsonb_build_object('prazo_aceite_s', v_ant.prazo_aceite_s);
