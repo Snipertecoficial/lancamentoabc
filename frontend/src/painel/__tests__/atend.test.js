@@ -46,6 +46,13 @@ describe("traduzirErro", () => {
   test("22023 -> database message with the first letter capitalised", () => {
     expect(traduzirErro({ code: "22023", message: "atendimento já foi devolvido" })).toBe("Atendimento já foi devolvido");
   });
+  test("22023 strips the internal atend_xxx: prefix", () => {
+    expect(traduzirErro({ code: "22023", message: "atend_marcar: algo novo" })).toBe("Algo novo");
+  });
+  test("22023 known messages map to accented Portuguese", () => {
+    expect(traduzirErro({ code: "22023", message: "atend_marcar: comprovacao pendente" })).toBe("Envie o print do primeiro contato antes de concluir.");
+    expect(traduzirErro({ code: "22023", message: "atend_marcar: atendimento inexistente, sem dono ou encerrado" })).toBe("Este atendimento não está mais com você ou já foi encerrado.");
+  });
   test("no code -> connection message", () => {
     expect(traduzirErro({ message: "Failed to fetch" })).toBe("Sem conexão com o servidor. Tente de novo.");
     expect(traduzirErro(new TypeError("Failed to fetch"))).toBe("Sem conexão com o servidor. Tente de novo.");

@@ -182,20 +182,24 @@ test("action buttons only where they fit", async () => {
 
 test("db error 22023 'comprovacao pendente' is shown translated and the box stays open", async () => {
   rowsResult = { data: [mk({ id: "e1", status: "aceito" })], error: null };
-  marcarResult = { data: null, error: { code: "22023", message: "comprovacao pendente" } };
+  marcarResult = { data: null, error: { code: "22023", message: "atend_marcar: comprovacao pendente" } };
   await mount();
   await click(btn("Atendimento concluído"));
   await click(btn("Confirmar"));
-  expect(container.querySelector('[role="alert"]').textContent).toBe("Comprovacao pendente");
+  expect(container.querySelector('[role="alert"]').textContent).toBe("Envie o print do primeiro contato antes de concluir.");
 });
 
-test("Ver print: success opens the signed URL in a new tab with noopener", async () => {
+test("Ver print: success opens the signed URL in a new tab and detaches the opener", async () => {
   rowsResult = { data: [mk({ id: "p1", print_path: "p/x.png" })], error: null };
   mockAbrirPrint.mockResolvedValue({ url: "https://signed/x" });
+  const win = { opener: "parent" };
+  window.open = jest.fn(() => win);
   await mount();
   await click(btn("Ver print"));
   expect(mockAbrirPrint).toHaveBeenCalledWith("p/x.png");
-  expect(window.open).toHaveBeenCalledWith("https://signed/x", "_blank", "noopener,noreferrer");
+  expect(window.open).toHaveBeenCalledWith("https://signed/x", "_blank");
+  expect(win.opener).toBeNull();
+  expect(text()).not.toContain("Não foi possível abrir o print.");
 });
 
 test("Ver print: indisponivel and falha show their text and never open a window", async () => {
@@ -209,6 +213,45 @@ test("Ver print: indisponivel and falha show their text and never open a window"
   expect(text()).toContain("Não foi possível abrir o print.");
   expect(text()).not.toContain("O print não está mais disponível.");
   expect(window.open).not.toHaveBeenCalled();
+});
+
+test("Ver print: window.open blocked (null) shows the message and a fallback link", async () => {
+  rowsResult = { data: [mk({ id: "p3", print_path: "p/x.png" })], error: null };
+  mockAbrirPrint.mockResolvedValue({ url: "https://signed/y" });
+  window.open = jest.fn(() => null);
+  await mount();
+  await click(btn("Ver print"));
+  expect(text()).toContain("Não foi possível abrir o print.");
+  const a = [...container.querySelectorAll("a")].find((x) => x.textContent === "Abrir print");
+  expect(a.getAttribute("href")).toBe("https://signed/y");
+  expect(a.getAttribute("target")).toBe("_blank");
+  expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+});
+
+test("Pendências excludes concluido and encerrado_auto", async () => {
+  rowsResult = { data: [
+    mk({ id: "x1", cliente_nome: "Fechado Pend", status: "encerrado_auto", print_pendente: true }),
+    mk({ id: "x2", cliente_nome: "Concl Pend", status: "concluido", print_em_revisao: true }),
+    mk({ id: "x3", cliente_nome: "Ativo Pend", status: "aceito", print_pendente: true }),
+  ], error: null };
+  await mount();
+  await click(tab("Pendências"));
+  expect(text()).toContain("Ativo Pend");
+  expect(text()).not.toContain("Fechado Pend");
+  expect(text()).not.toContain("Concl Pend");
+});
+
+test("Atendimento concluído: confirm, then atend_marcar concluido and refetch", async () => {
+  rowsResult = { data: [mk({ id: "c1", status: "aceito" })], error: null };
+  await mount();
+  const before = mockRpcCalls.filter((c) => c.name === "atend_meus_atendimentos").length;
+  await click(btn("Atendimento concluído"));
+  expect(mockRpcCalls.filter((c) => c.name === "atend_marcar")).toHaveLength(0);
+  await click(btn("Confirmar"));
+  expect(mockRpcCalls.filter((c) => c.name === "atend_marcar")).toEqual([
+    { name: "atend_marcar", args: { p_atendimento: "c1", p_marco: "concluido" } },
+  ]);
+  expect(mockRpcCalls.filter((c) => c.name === "atend_meus_atendimentos").length).toBeGreaterThan(before);
 });
 
 test("no Ver print button without print_path", async () => {

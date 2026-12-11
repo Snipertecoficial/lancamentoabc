@@ -38,12 +38,22 @@ export function formatDuracao(s) {
   return `${Math.floor(total / 3600)} h ${pad2(Math.floor((total % 3600) / 60))} min`;
 }
 
+// Known database messages (22023), without the internal "atend_xxx:" prefix, in Portuguese.
+const MENSAGEM_22023 = {
+  "comprovacao pendente": "Envie o print do primeiro contato antes de concluir.",
+  "atendimento inexistente, sem dono ou encerrado": "Este atendimento não está mais com você ou já foi encerrado.",
+};
+
 // Supabase/PostgREST error -> message in Portuguese for the screen.
 export function traduzirErro(error) {
   const code = error && error.code;
   if (!code) return "Sem conexão com o servidor. Tente de novo.";
   if (code === "42501") return "Você não tem permissão para esta ação.";
   if (code === "23505") return "Já existe um corretor com esse WhatsApp.";
-  if (code === "22023" && error.message) return error.message.charAt(0).toUpperCase() + error.message.slice(1);
+  if (code === "22023" && error.message) {
+    const msg = error.message.replace(/^atend_\w+:\s*/, "");
+    if (MENSAGEM_22023[msg]) return MENSAGEM_22023[msg];
+    return msg.charAt(0).toUpperCase() + msg.slice(1);
+  }
   return "Não foi possível concluir. Tente de novo.";
 }

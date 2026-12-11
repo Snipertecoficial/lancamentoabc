@@ -15,7 +15,7 @@ const PODE_CONCLUIR = ["aceito", "comprovado", "cliente_respondeu"];
 
 const TABS = [
   { id: "andamento", label: "Em andamento", vazio: "Nenhum lead em andamento.", filtro: (r) => !!r.aceito_em && !HISTORICO.includes(r.status) },
-  { id: "pendencias", label: "Pendências", vazio: "Nenhuma pendência.", filtro: (r) => r.print_pendente || r.print_em_revisao },
+  { id: "pendencias", label: "Pendências", vazio: "Nenhuma pendência.", filtro: (r) => !HISTORICO.includes(r.status) && (r.print_pendente || r.print_em_revisao) },
   { id: "historico", label: "Histórico", vazio: "Nenhum lead no histórico.", filtro: (r) => HISTORICO.includes(r.status) },
   { id: "ocorrencias", label: "Minhas ocorrências", vazio: "Nenhuma ocorrência." },
 ];
@@ -50,6 +50,7 @@ const PRINT_MSG = {
 
 function LeadCard({ lead, onMarcar }) {
   const [printErro, setPrintErro] = useState("");
+  const [printUrl, setPrintUrl] = useState("");
   const [abrindo, setAbrindo] = useState(false);
   const wa = waLink(lead.cliente_telefone);
   const pares = paresInteresse(lead.interesse);
@@ -58,10 +59,16 @@ function LeadCard({ lead, onMarcar }) {
     if (abrindo) return;
     setAbrindo(true);
     setPrintErro("");
+    setPrintUrl("");
     const r = await abrirPrint(lead.print_path);
     setAbrindo(false);
-    if (r.url) window.open(r.url, "_blank", "noopener,noreferrer");
-    else setPrintErro(PRINT_MSG[r.erro] || PRINT_MSG.falha);
+    if (r.url) {
+      // Blocked pop-ups (mobile Safari, in-app browsers) return null: offer the link instead.
+      // "noopener" would make window.open return null even on success, so detach the opener by hand.
+      const w = window.open(r.url, "_blank");
+      if (w) w.opener = null;
+      else { setPrintErro(PRINT_MSG.falha); setPrintUrl(r.url); }
+    } else setPrintErro(PRINT_MSG[r.erro] || PRINT_MSG.falha);
   };
 
   const btn = `inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-[14px] font-medium transition-colors md:h-9 ${focusRing}`;
@@ -121,7 +128,12 @@ function LeadCard({ lead, onMarcar }) {
           />
         )}
       </div>
-      {printErro && <p role="status" className="mt-2 text-[14px] text-[#F0A8A8]">{printErro}</p>}
+      {printErro && (
+        <p role="status" className="mt-2 text-[14px] text-[#F0A8A8]">
+          {printErro}
+          {printUrl && <> <a href={printUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-[#7DB4E8] underline">Abrir print</a></>}
+        </p>
+      )}
     </li>
   );
 }
