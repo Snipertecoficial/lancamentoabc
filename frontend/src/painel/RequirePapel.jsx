@@ -1,11 +1,14 @@
-import React, { createContext, useContext } from "react";
+import React, { createContext, useContext, useMemo } from "react";
 import { Navigate, Link } from "react-router-dom";
 import { ShieldX } from "lucide-react";
-import { useAdminSession } from "./auth";
+import { usePainelSession } from "./auth";
 import Scope from "./Scope";
 
-const AdminUserContext = createContext(null);
-export const useAdminUser = () => useContext(AdminUserContext);
+const PainelUserContext = createContext({ user: null, papel: null });
+export const usePainelUser = () => useContext(PainelUserContext);
+
+const INICIO = { admin: "/painel", gestor: "/painel/operacao", corretor: "/painel/meus-leads" };
+export const inicioDoPapel = (papel) => INICIO[papel] || "/painel";
 
 function Loading() {
   const bar = "animate-pulse rounded-md bg-white/[0.05]";
@@ -49,10 +52,18 @@ function Denied() {
   );
 }
 
-export default function RequireAdmin({ children }) {
-  const { status, user } = useAdminSession();
+export default function RequirePapel({ children }) {
+  const { status, user, papel } = usePainelSession();
+  const value = useMemo(() => ({ user, papel }), [user, papel]);
   if (status === "loading") return <Loading />;
   if (status === "anon") return <Navigate to="/login" replace />;
-  if (status !== "admin") return <Denied />;
-  return <AdminUserContext.Provider value={user}>{children}</AdminUserContext.Provider>;
+  if (status !== "ok") return <Denied />;
+  return <PainelUserContext.Provider value={value}>{children}</PainelUserContext.Provider>;
+}
+
+// Route guard: a role outside `papeis` goes to its own home instead of seeing the screen.
+export function SoPapel({ papeis, children }) {
+  const { papel } = usePainelUser();
+  if (!papeis.includes(papel)) return <Navigate to={inicioDoPapel(papel)} replace />;
+  return children;
 }

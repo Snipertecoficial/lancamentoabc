@@ -16,11 +16,14 @@ function translate(error) {
   return MSG.generic;
 }
 
+const PAPEIS = ["admin", "gestor", "corretor"];
+
+// Role of the signed-in user ("admin" | "gestor" | "corretor"), or null when the account has none.
 // Throws when the check itself fails, so callers can fail closed.
-async function checkAdmin() {
-  const { data, error } = await supabase.rpc("is_admin");
+export async function checkPapel() {
+  const { data, error } = await supabase.rpc("atend_painel_papel");
   if (error) throw error;
-  return data === true;
+  return PAPEIS.includes(data) ? data : null;
 }
 
 // "local" ends only this browser's session (forced sign-out of a non-admin); the "Sair" button
@@ -45,25 +48,25 @@ export async function signIn(email, password) {
   } catch (e) {
     return { ok: false, error: MSG.network };
   }
-  let admin = false;
+  let papel = null;
   try {
-    admin = await checkAdmin();
+    papel = await checkPapel();
   } catch (e) {
     await signOut();
     return { ok: false, error: MSG.generic };
   }
-  if (admin) return { ok: true };
+  if (papel) return { ok: true };
   await signOut();
   return { ok: false, error: MSG.denied };
 }
 
-// Events that carry a (possibly different or changed) session: the admin check is re-run for them.
+// Events that carry a (possibly different or changed) session: the role check is re-run for them.
 const RECHECK = ["SIGNED_IN", "TOKEN_REFRESHED", "USER_UPDATED"];
 const RECHECK_RETRY_MS = 3000;
 
-// status: "loading" | "anon" | "denied" | "admin". A signed-in non-admin is signed out on the spot.
-export function useAdminSession() {
-  const [state, setState] = useState({ status: "loading", user: null });
+// status: "loading" | "anon" | "denied" | "ok". A signed-in user without a role is signed out on the spot.
+export function usePainelSession() {
+  const [state, setState] = useState({ status: "loading", user: null, papel: null });
 
   useEffect(() => {
     let alive = true;
@@ -71,37 +74,37 @@ export function useAdminSession() {
     const timers = [];
     const set = (s) => { if (alive) setState(s); };
 
-    function allow(session) {
+    function allow(session, papel) {
       denied = false;
-      set({ status: "admin", user: session.user });
+      set({ status: "ok", user: session.user, papel });
     }
     async function deny() {
       denied = true; // set before signOut so its SIGNED_OUT event does not turn this into "anon"
-      set({ status: "denied", user: null });
+      set({ status: "denied", user: null, papel: null });
       await signOut();
     }
 
     // First check on mount: fail closed (an error denies).
     async function verify(session) {
-      let admin = false;
-      try { admin = await checkAdmin(); } catch (e) { /* fail closed */ }
-      if (admin) allow(session);
+      let papel = null;
+      try { papel = await checkPapel(); } catch (e) { /* fail closed */ }
+      if (papel) allow(session, papel);
       else await deny();
     }
 
-    // Re-check on auth events: only an explicit false denies. An RPC error is treated as transient:
+    // Re-check on auth events: only an explicit null denies. An RPC error is treated as transient:
     // the current status stays (RLS still guards the data) and the check is retried once.
     async function recheck(session, retried) {
       if (!alive) return;
-      let admin;
+      let papel;
       try {
-        admin = await checkAdmin();
+        papel = await checkPapel();
       } catch (e) {
         if (!retried && alive) timers.push(setTimeout(() => { recheck(session, true); }, RECHECK_RETRY_MS));
         return;
       }
       if (!alive) return;
-      if (admin) allow(session);
+      if (papel) allow(session, papel);
       else await deny();
     }
 
@@ -111,13 +114,13 @@ export function useAdminSession() {
         const r = await supabase.auth.getSession();
         session = (r && r.data && r.data.session) || null;
       } catch (e) { /* treated as signed out */ }
-      if (!session) return set({ status: "anon", user: null });
+      if (!session) return set({ status: "anon", user: null, papel: null });
       await verify(session);
     })();
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
-        if (!denied) set({ status: "anon", user: null });
+        if (!denied) set({ status: "anon", user: null, papel: null });
       } else if (session && RECHECK.includes(event)) {
         // Deferred: awaiting another supabase call inside this callback can deadlock supabase-js.
         timers.push(setTimeout(() => { recheck(session, false); }, 0));

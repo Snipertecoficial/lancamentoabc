@@ -14,7 +14,11 @@ jest.mock("react-router-dom", () => ({
 
 const mockSignOut = jest.fn(() => Promise.resolve());
 jest.mock("../auth", () => ({ signOut: (...a) => mockSignOut(...a) }));
-jest.mock("../RequireAdmin", () => ({ useAdminUser: () => ({ email: "dono@x.com" }) }));
+let mockPapel = "admin";
+jest.mock("../RequirePapel", () => ({
+  usePainelUser: () => ({ user: { email: "dono@x.com" }, papel: mockPapel }),
+  inicioDoPapel: (p) => ({ admin: "/painel", gestor: "/painel/operacao", corretor: "/painel/meus-leads" })[p],
+}));
 
 const Layout = require("../Layout").default;
 const { EnvProvider, useEnv } = require("../EnvContext");
@@ -31,15 +35,57 @@ afterEach(async () => {
   await act(async () => { root.unmount(); });
   container.remove();
 });
-beforeEach(() => { sessionStorage.clear(); mockPath = "/painel"; mockNavigate.mockReset(); mockSignOut.mockClear(); });
+beforeEach(() => { sessionStorage.clear(); mockPath = "/painel"; mockPapel = "admin"; mockNavigate.mockReset(); mockSignOut.mockClear(); });
 
 const nav = () => container.querySelector('nav[aria-label="Painel"]');
 
-test("sidebar has the three sections and the outlet", async () => {
+const links = () => [...nav().querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+
+test("admin menu: the four current items plus Operação, and the outlet", async () => {
   await mount();
-  const links = [...nav().querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
-  expect(links).toEqual([["Leads", "/painel"], ["Funil & Campanhas", "/painel/funil"], ["Anúncios", "/painel/anuncios"], ["Ao vivo", "/painel/ao-vivo"]]);
+  expect(links()).toEqual([
+    ["Leads", "/painel"], ["Funil & Campanhas", "/painel/funil"], ["Anúncios", "/painel/anuncios"],
+    ["Ao vivo", "/painel/ao-vivo"], ["Operação", "/painel/operacao"],
+  ]);
   expect(container.querySelector('[data-testid="outlet"]')).not.toBeNull();
+});
+
+test("gestor menu: only the operation screens, starting at the overview", async () => {
+  mockPapel = "gestor";
+  mockPath = "/painel/operacao";
+  await mount();
+  expect(links()).toEqual([
+    ["Visão geral", "/painel/operacao"], ["Atendimentos", "/painel/operacao/atendimentos"],
+    ["Ocorrências", "/painel/operacao/ocorrencias"], ["Corretores", "/painel/operacao/corretores"],
+    ["Conhecimento", "/painel/operacao/conhecimento"], ["Configuração", "/painel/operacao/config"],
+  ]);
+  expect(nav().querySelector('[aria-current="page"]').textContent).toBe("Visão geral");
+});
+
+test("gestor: the overview is not marked current on a sub-screen", async () => {
+  mockPapel = "gestor";
+  mockPath = "/painel/operacao/atendimentos/abc";
+  await mount();
+  expect(nav().querySelector('[aria-current="page"]').textContent).toBe("Atendimentos");
+});
+
+test("corretor menu: only Meus leads, and no environment switch", async () => {
+  mockPapel = "corretor";
+  mockPath = "/painel/meus-leads";
+  await mount();
+  expect(links()).toEqual([["Meus leads", "/painel/meus-leads"]]);
+  expect(container.querySelector('[role="radiogroup"]')).toBeNull();
+  expect(container.querySelector("header").textContent).toContain("Meus leads");
+});
+
+test("admin and gestor see the environment switch", async () => {
+  await mount();
+  expect(container.querySelector('[role="radiogroup"]')).not.toBeNull();
+  await act(async () => { root.unmount(); });
+  container.remove();
+  mockPapel = "gestor";
+  await mount();
+  expect(container.querySelector('[role="radiogroup"]')).not.toBeNull();
 });
 
 test("a lead page keeps Leads marked as current", async () => {

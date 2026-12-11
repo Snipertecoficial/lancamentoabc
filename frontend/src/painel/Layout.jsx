@@ -1,30 +1,46 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Users, Filter, Megaphone, Radio, LogOut, Menu, X, ChevronLeft } from "lucide-react";
+import { Users, Filter, Megaphone, Radio, LogOut, Menu, X, ChevronLeft, ClipboardList, LayoutDashboard, Inbox, AlertTriangle, UserCheck, BookOpen, Settings } from "lucide-react";
 import { signOut } from "./auth";
-import { useAdminUser } from "./RequireAdmin";
+import { usePainelUser, inicioDoPapel } from "./RequirePapel";
 import { useEnv, ENV_OPTIONS } from "./EnvContext";
 import { useOverlay } from "./useOverlay";
 
-const NAV = [
+const starts = (prefix) => (p) => p.startsWith(prefix);
+const exact = (path) => (p) => p === path || p === `${path}/`;
+
+const NAV_ADMIN = [
   { to: "/painel", label: "Leads", icon: Users, match: (p) => p === "/painel" || p === "/painel/" || p.startsWith("/painel/leads") },
-  { to: "/painel/funil", label: "Funil & Campanhas", bar: "Funil", icon: Filter, match: (p) => p.startsWith("/painel/funil") },
-  { to: "/painel/anuncios", label: "Anúncios", icon: Megaphone, match: (p) => p.startsWith("/painel/anuncios") },
-  { to: "/painel/ao-vivo", label: "Ao vivo", icon: Radio, match: (p) => p.startsWith("/painel/ao-vivo") },
+  { to: "/painel/funil", label: "Funil & Campanhas", bar: "Funil", icon: Filter, match: starts("/painel/funil") },
+  { to: "/painel/anuncios", label: "Anúncios", icon: Megaphone, match: starts("/painel/anuncios") },
+  { to: "/painel/ao-vivo", label: "Ao vivo", icon: Radio, match: starts("/painel/ao-vivo") },
+  { to: "/painel/operacao", label: "Operação", icon: ClipboardList, match: starts("/painel/operacao") },
 ];
+const NAV_GESTOR = [
+  { to: "/painel/operacao", label: "Visão geral", icon: LayoutDashboard, match: exact("/painel/operacao") },
+  { to: "/painel/operacao/atendimentos", label: "Atendimentos", icon: Inbox, match: starts("/painel/operacao/atendimentos") },
+  { to: "/painel/operacao/ocorrencias", label: "Ocorrências", icon: AlertTriangle, match: starts("/painel/operacao/ocorrencias") },
+  { to: "/painel/operacao/corretores", label: "Corretores", icon: UserCheck, match: starts("/painel/operacao/corretores") },
+  { to: "/painel/operacao/conhecimento", label: "Conhecimento", icon: BookOpen, match: starts("/painel/operacao/conhecimento") },
+  { to: "/painel/operacao/config", label: "Configuração", icon: Settings, match: starts("/painel/operacao/config") },
+];
+const NAV_CORRETOR = [
+  { to: "/painel/meus-leads", label: "Meus leads", icon: Users, match: starts("/painel/meus-leads") },
+];
+const NAV_POR_PAPEL = { admin: NAV_ADMIN, gestor: NAV_GESTOR, corretor: NAV_CORRETOR };
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 
 // Compact top bar (below lg): the current section's name, or a way back from a lead.
-function barFor(pathname) {
+function barFor(pathname, nav) {
   if (pathname.startsWith("/painel/leads/")) return { title: "Lead", back: { to: "/painel", label: "Leads" } };
-  const item = NAV.find((n) => n.match(pathname));
+  const item = nav.find((n) => n.match(pathname));
   return { title: item ? item.bar || item.label : "Radar", back: null };
 }
 
-function Brand() {
+function Brand({ to }) {
   return (
-    <Link to="/painel" className={`flex items-center gap-3 rounded-lg ${focusRing}`}>
+    <Link to={to} className={`flex items-center gap-3 rounded-lg ${focusRing}`}>
       <span className="flex h-9 items-center rounded-lg bg-white px-2">
         <img src="/logo-ofc.png" alt="Espontone Imóveis" className="h-7 w-auto" />
       </span>
@@ -65,15 +81,15 @@ function EnvSwitch() {
   );
 }
 
-function Sidebar({ pathname, onSignOut }) {
-  const user = useAdminUser();
+function Sidebar({ pathname, onSignOut, nav }) {
+  const { user } = usePainelUser();
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 pb-8 pt-5">
-        <Brand />
+        <Brand to={nav[0].to} />
       </div>
       <nav aria-label="Painel" className="flex-1 space-y-1 px-3">
-        {NAV.map(({ to, label, icon: Icon, match }) => {
+        {nav.map(({ to, label, icon: Icon, match }) => {
           const active = match(pathname);
           return (
             <Link
@@ -108,6 +124,8 @@ function Sidebar({ pathname, onSignOut }) {
 
 export default function Layout() {
   const { pathname } = useLocation();
+  const { papel } = usePainelUser();
+  const nav = NAV_POR_PAPEL[papel] || NAV_CORRETOR;
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -132,13 +150,13 @@ export default function Layout() {
     navigate("/login", { replace: true });
   };
 
-  const bar = barFor(pathname);
+  const bar = barFor(pathname, nav);
   const sideInsets = "pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]";
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#0A1930] text-[16px] text-[#F0F5FA] lg:flex">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-white/[0.06] bg-[#061224] lg:block">
-        <Sidebar pathname={pathname} onSignOut={onSignOut} />
+        <Sidebar pathname={pathname} onSignOut={onSignOut} nav={nav} />
       </aside>
 
       {menuOpen && (
@@ -160,7 +178,7 @@ export default function Layout() {
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
-            <Sidebar pathname={pathname} onSignOut={onSignOut} />
+            <Sidebar pathname={pathname} onSignOut={onSignOut} nav={nav} />
           </aside>
         </div>
       )}
@@ -180,14 +198,14 @@ export default function Layout() {
                 </Link>
               ) : (
                 <>
-                  <Link to="/painel" aria-label="Radar, início" className={`flex h-8 shrink-0 items-center rounded-md bg-white px-1.5 ${focusRing}`}>
+                  <Link to={inicioDoPapel(papel)} aria-label="Radar, início" className={`flex h-8 shrink-0 items-center rounded-md bg-white px-1.5 ${focusRing}`}>
                     <img src="/logo-ofc.png" alt="" className="h-6 w-6" />
                   </Link>
                   <p className="truncate font-display text-[19px] font-semibold tracking-tight text-white">{bar.title}</p>
                 </>
               )}
             </div>
-            <EnvSwitch />
+            {papel !== "corretor" && <EnvSwitch />}
             <button
               ref={menuButton}
               type="button"

@@ -13,7 +13,7 @@ jest.mock("react-router-dom", () => ({
 let mockSession;
 const mockSignIn = jest.fn();
 jest.mock("../auth", () => ({
-  useAdminSession: () => mockSession,
+  usePainelSession: () => mockSession,
   signIn: (...a) => mockSignIn(...a),
 }));
 
@@ -51,11 +51,14 @@ async function submit(email, password) {
   });
 }
 
-test("already admin -> goes straight to /painel", async () => {
-  mockSession = { status: "admin", user: {} };
-  await mount();
-  expect(container.querySelector('[data-testid="navigate"]').getAttribute("data-to")).toBe("/painel");
-});
+test.each([["admin", "/painel"], ["gestor", "/painel/operacao"], ["corretor", "/painel/meus-leads"]])(
+  "already signed in as %s -> goes straight to %s",
+  async (papel, to) => {
+    mockSession = { status: "ok", user: {}, papel };
+    await mount();
+    expect(container.querySelector('[data-testid="navigate"]').getAttribute("data-to")).toBe(to);
+  },
+);
 
 test("no sign-up and no password reset", async () => {
   await mount();

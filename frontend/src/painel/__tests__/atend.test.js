@@ -1,0 +1,57 @@
+import { STATUS_LABEL, OCORRENCIA_LABEL, OCORRENCIA_STATUS_LABEL, formatDuracao, traduzirErro } from "../lib/atend";
+
+test("status labels cover the 9 statuses in Portuguese", () => {
+  expect(STATUS_LABEL).toEqual({
+    novo: "Novo",
+    em_conversa: "Em conversa",
+    distribuindo: "Distribuindo",
+    prioritario: "Prioritário",
+    aceito: "Aceito",
+    comprovado: "Contato comprovado",
+    cliente_respondeu: "Cliente respondeu",
+    concluido: "Concluído",
+    encerrado_auto: "Encerrado (sem atividade)",
+  });
+});
+
+test("ocorrencia labels", () => {
+  expect(Object.values(OCORRENCIA_LABEL)).toEqual(["Não aceitou", "Recusou", "Não mandou o print", "Print inválido", "Falha de atendimento"]);
+  expect(Object.values(OCORRENCIA_STATUS_LABEL)).toEqual(["Registrada", "Pendente de revisão", "Confirmada", "Descartada"]);
+});
+
+describe("formatDuracao", () => {
+  test.each([
+    [null, "—"],
+    [undefined, "—"],
+    [0, "0 s"],
+    [45, "45 s"],
+    [59, "59 s"],
+    [60, "1 min 00 s"],
+    [185, "3 min 05 s"],
+    [3599, "59 min 59 s"],
+    [3600, "1 h 00 min"],
+    [4320, "1 h 12 min"],
+  ])("%p -> %p", (s, out) => {
+    expect(formatDuracao(s)).toBe(out);
+  });
+});
+
+describe("traduzirErro", () => {
+  test("42501 -> permission", () => {
+    expect(traduzirErro({ code: "42501", message: "x" })).toBe("Você não tem permissão para esta ação.");
+  });
+  test("23505 -> duplicate WhatsApp", () => {
+    expect(traduzirErro({ code: "23505" })).toBe("Já existe um corretor com esse WhatsApp.");
+  });
+  test("22023 -> database message with the first letter capitalised", () => {
+    expect(traduzirErro({ code: "22023", message: "atendimento já foi devolvido" })).toBe("Atendimento já foi devolvido");
+  });
+  test("no code -> connection message", () => {
+    expect(traduzirErro({ message: "Failed to fetch" })).toBe("Sem conexão com o servidor. Tente de novo.");
+    expect(traduzirErro(new TypeError("Failed to fetch"))).toBe("Sem conexão com o servidor. Tente de novo.");
+    expect(traduzirErro(null)).toBe("Sem conexão com o servidor. Tente de novo.");
+  });
+  test("other codes -> generic", () => {
+    expect(traduzirErro({ code: "XX000", message: "boom" })).toBe("Não foi possível concluir. Tente de novo.");
+  });
+});

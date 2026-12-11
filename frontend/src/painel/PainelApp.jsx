@@ -3,15 +3,31 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { useNoIndex } from "./noindex";
 import { usePanelTitle, useViewportFitCover } from "./head";
 import { EnvProvider } from "./EnvContext";
-import RequireAdmin from "./RequireAdmin";
+import RequirePapel, { SoPapel, usePainelUser, inicioDoPapel } from "./RequirePapel";
 import Layout from "./Layout";
 import LeadsPage from "./pages/LeadsPage";
 import LeadPage from "./pages/LeadPage";
 import AoVivoPage from "./pages/AoVivoPage";
 import AnunciosPage from "./pages/AnunciosPage";
+import { Empty } from "./pages/parts";
 
 // The funnel brings Recharts: its own chunk, loaded only when the screen opens.
 const FunilPage = lazy(() => import("./pages/FunilPage"));
+
+const ADMIN = ["admin"];
+const OPERACAO = ["admin", "gestor"];
+const CORRETOR = ["corretor"];
+
+// Placeholder until the screens of tasks 7 to 11 exist.
+const EmConstrucao = () => <Empty title="Em construção">Esta tela ainda está sendo feita.</Empty>;
+
+const guarded = (papeis, element) => <SoPapel papeis={papeis}>{element}</SoPapel>;
+
+// Home of each role, so `*` and the index never leave a gestor or corretor on an admin screen.
+function Inicio() {
+  const { papel } = usePainelUser();
+  return papel === "admin" ? <LeadsPage /> : <Navigate to={inicioDoPapel(papel)} replace />;
+}
 
 export default function PainelApp() {
   useNoIndex();
@@ -19,18 +35,27 @@ export default function PainelApp() {
   useViewportFitCover();
   return (
     <EnvProvider>
-      <RequireAdmin>
+      <RequirePapel>
         <Routes>
           <Route element={<Layout />}>
-            <Route index element={<LeadsPage />} />
-            <Route path="leads/:id" element={<LeadPage />} />
-            <Route path="funil" element={<Suspense fallback={<p className="text-[14px] text-[#8E8E8E]">Carregando o funil…</p>}><FunilPage /></Suspense>} />
-            <Route path="anuncios" element={<AnunciosPage />} />
-            <Route path="ao-vivo" element={<AoVivoPage />} />
+            <Route index element={<Inicio />} />
+            <Route path="leads/:id" element={guarded(ADMIN, <LeadPage />)} />
+            <Route path="funil" element={guarded(ADMIN, <Suspense fallback={<p className="text-[14px] text-[#8E8E8E]">Carregando o funil…</p>}><FunilPage /></Suspense>)} />
+            <Route path="anuncios" element={guarded(ADMIN, <AnunciosPage />)} />
+            <Route path="ao-vivo" element={guarded(ADMIN, <AoVivoPage />)} />
+            <Route path="operacao" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/atendimentos" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/atendimentos/:id" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/ocorrencias" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/corretores" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/corretores/:id" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/conhecimento" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="operacao/config" element={guarded(OPERACAO, <EmConstrucao />)} />
+            <Route path="meus-leads" element={guarded(CORRETOR, <EmConstrucao />)} />
             <Route path="*" element={<Navigate to="/painel" replace />} />
           </Route>
         </Routes>
-      </RequireAdmin>
+      </RequirePapel>
     </EnvProvider>
   );
 }

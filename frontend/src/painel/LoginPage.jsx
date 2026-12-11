@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import EspontoneLogo from "@/components/EspontoneLogo";
-import { signIn, useAdminSession } from "./auth";
+import { signIn, usePainelSession } from "./auth";
+import { inicioDoPapel } from "./RequirePapel";
 import { useNoIndex } from "./noindex";
 import { usePanelTitle } from "./head";
 import Scope from "./Scope";
@@ -14,7 +15,7 @@ const field =
 export default function LoginPage() {
   useNoIndex();
   usePanelTitle();
-  const { status } = useAdminSession();
+  const { status, papel } = usePainelSession();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,7 +23,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  if (status === "admin") return <Navigate to="/painel" replace />;
+  if (status === "ok") return <Navigate to={inicioDoPapel(papel)} replace />;
 
   const onSubmit = async (e) => {
     e.preventDefault();
