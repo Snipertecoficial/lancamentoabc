@@ -89,3 +89,7 @@ android-sdk/
 credentials.json
 *.key
 .credentials
+
+# Supabase local (estado do CLI)
+supabase/.temp/
+supabase/.branches/
