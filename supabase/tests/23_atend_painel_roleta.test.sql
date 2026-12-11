@@ -72,13 +72,13 @@ declare
   c3 uuid := '00000000-0000-0000-0000-0000000023c3';
   g1 text := '+5511900023091';
   obs text := 'cliente pediu outro corretor, fone 11 98765-4321';
-  atp uuid; ata uuid; atx uuid; atb uuid; atc uuid; ate uuid;
+  atp uuid; ata uuid; atx uuid; atb uuid; atc uuid; ate uuid; atf uuid; atg uuid;
   ka uuid; kc uuid;
   r jsonb;
   v_n int;
 begin
   begin
-    out := out || extensions.plan(41);
+    out := out || extensions.plan(48);
 
     insert into auth.users(id, aud, role, email) values
       (ug, 'authenticated', 'authenticated', 'gestor-t23@example.invalid'),
@@ -181,6 +181,17 @@ begin
     out := out || extensions.is((select count(*)::int from public.atend_convites where atendimento_id = atb and corretor_id = c1), 0,
       'anterior livre: nenhum convite para o corretor anterior');
 
+    -- ===== a exclusao vale nas voltas seguintes deste atendimento (ciclo + 1, como a varredura faz) =====
+    update public.atend_convites set respondido_em = now(), resultado = 'expirou'
+      where atendimento_id = atb and respondido_em is null;
+    update public.atend_atendimentos set ciclo = ciclo + 1, status = 'distribuindo', proximo_ciclo_em = null where id = atb;
+    update public.atend_roleta set ultimo_corretor_id = c3;   -- c1 livre e de novo o proximo da ordem
+    r := public.atend_convidar_proximo(atb);
+    out := out || extensions.is((select corretor_id from public.atend_convites where atendimento_id = atb and respondido_em is null and ciclo = 3), c2,
+      'ciclo seguinte: convite do ciclo 3 vai para c2, o anterior continua fora');
+    out := out || extensions.is((select count(*)::int from public.atend_convites where atendimento_id = atb and corretor_id = c1), 0,
+      'ciclo seguinte: ainda nenhum convite para o corretor anterior');
+
     -- ===== mesma regra pelo caminho existente: print rejeitado com redistribuir =====
     perform pg_temp.livres();
     atc := pg_temp.mkat('+5511900023005', c1);
@@ -194,6 +205,18 @@ begin
     out := out || extensions.is((select count(*)::int from public.atend_convites where atendimento_id = atc and corretor_id = c1), 0,
       'rejeitar e redistribuir: nenhum convite para o corretor anterior');
 
+    -- ===== devolver a partir de comprovado: os carimbos do dono anterior sao zerados =====
+    perform pg_temp.livres();
+    atg := pg_temp.mkat('+5511900023008', c1);
+    update public.atend_atendimentos set status = 'comprovado', comprovado_em = now() - interval '30 minutes',
+      cliente_respondeu_em = now() - interval '10 minutes' where id = atg;
+    update public.atend_roleta set ultimo_corretor_id = c3;
+    r := pg_temp.devolver(ug, atg, 'cliente sem retorno');
+    out := out || extensions.is((select (comprovado_em is null)::text || '|' || (cliente_respondeu_em is null)::text
+        from public.atend_atendimentos where id = atg), 'true|true', 'comprovado: comprovado_em e cliente_respondeu_em zerados');
+    out := out || extensions.is((select status from public.atend_atendimentos where id = atg), 'prioritario', 'comprovado: status prioritario');
+    out := out || extensions.is((r -> 'distribuicao' ->> 'corretor_id')::uuid, c2, 'comprovado: convite vai para outro corretor');
+
     -- ===== unico corretor ativo e o anterior: ninguem elegivel =====
     perform pg_temp.livres();
     update public.atend_corretores set ativo = false where id in (c2, c3);
@@ -206,6 +229,16 @@ begin
     out := out || extensions.is((select count(*)::int from public.atend_saida where atendimento_id = ate and template = 'alerta_gestor'
         and destino = g1), 1, 'unico corretor: alerta_gestor na saida');
     out := out || extensions.is((select status from public.atend_atendimentos where id = ate), 'prioritario', 'unico corretor: segue prioritario');
+
+    -- ===== unico corretor e o anterior, com print pendente neste atendimento: nao espera por ele =====
+    perform pg_temp.livres();
+    atf := pg_temp.mkat('+5511900023007', c1);
+    insert into public.atend_comprovacoes(atendimento_id, corretor_id, vence_em) values (atf, c1, now() + interval '1 hour');
+    r := pg_temp.devolver(ug, atf, 'print nao veio');
+    out := out || extensions.is((r -> 'distribuicao' ->> 'sem_elegivel')::boolean, true,
+      'unico corretor com print pendente: sem_elegivel (nao aguardando_corretor)');
+    out := out || extensions.is((select count(*)::int from public.atend_saida where atendimento_id = atf and template = 'alerta_gestor'
+        and destino = g1), 1, 'unico corretor com print pendente: alerta_gestor na saida');
 
     -- ===== grants =====
     out := out || extensions.is(has_function_privilege('anon', 'public.atend_devolver_roleta(uuid, text)', 'execute')

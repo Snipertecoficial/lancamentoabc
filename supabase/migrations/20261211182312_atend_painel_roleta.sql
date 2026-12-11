@@ -2,8 +2,10 @@
 -- Somente objetos atend_*. Nenhuma ocorrencia e criada para o corretor anterior.
 
 -- 1. atend_convidar_proximo: corpo vigente de 20261210213022_atend_eventos_ruido.sql (igual ao pg_get_functiondef do banco
---    local). Unica mudanca: a escolha do corretor exclui contato_anterior_corretor_id. Vale para toda redistribuicao
---    (devolver a roleta, print rejeitado com redistribuir, nao_confirmou). Grants nao mudam (so service_role).
+--    local). Unica mudanca: contato_anterior_corretor_id fica fora da escolha do corretor e do ramo F2 (nunca conta
+--    como alguem por quem vale esperar). Vale para toda redistribuicao (devolver a roleta, print rejeitado com
+--    redistribuir, nao_confirmou) e para as voltas seguintes do atendimento, ate uma nova redistribuicao trocar o
+--    contato anterior. Grants nao mudam (so service_role).
 create or replace function public.atend_convidar_proximo(p_atendimento uuid)
  returns jsonb
  language plpgsql
@@ -97,6 +99,7 @@ begin
                and public.atend_em_horario(c.disponibilidade, now())
                and not exists (select 1 from public.atend_convites v
                                where v.atendimento_id = p_atendimento and v.ciclo = v_at.ciclo and v.corretor_id = c.id)
+               and c.id is distinct from v_at.contato_anterior_corretor_id
                and (exists (select 1 from public.atend_convites v where v.corretor_id = c.id and v.respondido_em is null)
                     or exists (select 1 from public.atend_comprovacoes p
                                where p.corretor_id = c.id and p.recebida_em is null and p.vence_em > now()))) then
@@ -135,7 +138,8 @@ begin
 end $function$;
 
 -- 2. Devolver a roleta (gestor/admin): o lead volta como prioritario, sem pausa, no ciclo seguinte. Convite e comprovacao
---    abertos sao encerrados sem punicao, como em atend_assumir (20261208223302_atend_revisao_final.sql). A obs e
+--    abertos sao encerrados sem punicao, como em atend_assumir (20261208223302_atend_revisao_final.sql). Os carimbos do
+--    dono anterior (comprovado_em, cliente_respondeu_em) sao zerados; o historico fica nos eventos. A obs e
 --    obrigatoria e vai mascarada para o evento.
 create or replace function public.atend_devolver_roleta(p_atendimento uuid, p_obs text)
 returns jsonb
@@ -170,7 +174,8 @@ begin
     select v_at.id, 'comprovacao_sem_efeito', 'gestor', jsonb_build_object('comprovacao_id', f.id) from f;
   update public.atend_atendimentos a
     set contato_anterior_corretor_id = a.corretor_id, corretor_id = null, status = 'prioritario', prioritario = true,
-        ciclo = a.ciclo + 1, proximo_ciclo_em = null, ultima_atividade_em = now()
+        ciclo = a.ciclo + 1, proximo_ciclo_em = null, ultima_atividade_em = now(),
+        comprovado_em = null, cliente_respondeu_em = null
     where a.id = v_at.id;
   if v_at.status <> 'prioritario' then
     insert into public.atend_eventos (atendimento_id, tipo, ator, dados)
