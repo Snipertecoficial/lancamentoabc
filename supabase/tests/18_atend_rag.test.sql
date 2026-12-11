@@ -37,7 +37,7 @@ declare
   ts text := 'T18 documento um';
 begin
   begin
-    out := out || extensions.plan(51);
+    out := out || extensions.plan(52);
 
     -- ===== mascara =====
     out := out || extensions.is(public.atend_mascarar('me liga 11 98765-4321 ou a@b.com'), 'me liga [número] ou [e-mail]',
@@ -48,8 +48,11 @@ begin
       'atend_mascarar: numeros curtos ficam');
     out := out || extensions.is(public.atend_mascarar(null), null::text, 'atend_mascarar: nulo continua nulo');
     out := out || extensions.is(public.atend_mascarar_jsonb('{"a":"ligar 11 98765-4321","b":["x@y.com",3],"c":{"d":"ok"},"n":12345678901}'::jsonb),
-      '{"a":"ligar [número]","b":["[e-mail]",3],"c":{"d":"ok"},"n":12345678901}'::jsonb,
-      'atend_mascarar_jsonb: so os textos, em qualquer nivel');
+      '{"a":"ligar [número]","b":["[e-mail]",3],"c":{"d":"ok"},"n":"[número]"}'::jsonb,
+      'atend_mascarar_jsonb: textos e numeros longos, em qualquer nivel');
+    out := out || extensions.is(public.atend_mascarar_jsonb('{"x":12345678,"y":1234567,"z":[11987654321.5,85],"w":-5511987654321,"b":true}'::jsonb),
+      '{"x":"[número]","y":1234567,"z":["[número]",85],"w":"[número]","b":true}'::jsonb,
+      'atend_mascarar_jsonb: numero JSON com 8 ou mais digitos vira "[número]"; curtos e booleanos ficam');
 
     -- ===== esquema =====
     out := out || extensions.is((select string_agg(column_name || '=' || column_default, ',' order by column_name)

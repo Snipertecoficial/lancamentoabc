@@ -52,14 +52,17 @@ language plpgsql as $$
 declare
   out text[] := '{}';
   pg text := '+5511900017901';
-  at1 uuid; at2 uuid; at3 uuid; at4 uuid; at5 uuid; at6 uuid; at7 uuid; at8 uuid;
+  at1 uuid; at2 uuid; at3 uuid; at4 uuid; at5 uuid; at6 uuid; at7 uuid; at8 uuid; at9 uuid; atn uuid;
+  nomes text[] := array['ana@x.com Silva', '11987654321', '(11)98765-4321 Ana'];
+  crus text[] := array['ana@x.com', '11987654321', '(11)98765-4321'];
+  tk int;
   c1 uuid := '00000000-0000-0000-0000-0000000017c1';
   r jsonb; ctx jsonb;
   m1 bigint; m2 bigint; mi bigint;
   s0 bigint; q0 bigint;
 begin
   begin
-    out := out || extensions.plan(54);
+    out := out || extensions.plan(61);
 
     update public.atend_config set gestores_whatsapp = array[pg], horario_operacao = null, alerta_repetido_s = 900,
       agrupar_s = 8, resposta_posse_s = 60, resposta_max_tentativas = 3, ia_max_chars = 2000,
@@ -161,8 +164,8 @@ begin
     out := out || extensions.is((select responder_apos::text || ' ' || resposta_tentativas from public.atend_atendimentos where id = at2),
       (now() - interval '2 seconds')::text || ' 0', 'lead falou durante a posse: responder_apos continua marcado (ultima + agrupar_s)');
     r := pg_temp.pega();
-    out := out || extensions.is((r -> 0 ->> 'atendimento_id') || ' ' || (r -> 0 ->> 'token'), at2::text || ' 1',
-      'lead falou durante a posse: a conversa volta a ser entregue');
+    out := out || extensions.is((r -> 0 ->> 'atendimento_id') || ' ' || (r -> 0 ->> 'token'), at2::text || ' 3',
+      'lead falou durante a posse: a conversa volta a ser entregue (3a posse, token 3: o token nunca volta)');
     perform pg_temp.msg(at2, 'ia', 'sobre a vaga');
 
     -- ===== ia_pausada =====
@@ -191,13 +194,40 @@ begin
         || ' ' || (a.resposta_pega_em = now())::text from public.atend_atendimentos a where a.id = at8),
       '1 2 true true', 'token 1 atrasado: mensagem gravada, posse de B intacta (tentativas 2, responder_apos e resposta_pega_em)');
     out := out || extensions.is((select string_agg(dados::text, ',') from public.atend_eventos where atendimento_id = at8 and tipo = 'resposta_atrasada'),
-      jsonb_build_object('token', 1, 'tentativa_atual', 2)::text, 'token 1 atrasado: evento resposta_atrasada so com os numeros');
+      jsonb_build_object('token', 1, 'token_atual', 2)::text, 'token 1 atrasado: evento resposta_atrasada so com os numeros');
     perform public.atend_registrar_mensagem(jsonb_build_object('atendimento_id', at8, 'direcao', 'saida', 'autor', 'ia',
       'texto', 'resposta de B', 'token', 2));
     out := out || extensions.is((select coalesce(responder_apos::text, 'nulo') || ' ' || resposta_tentativas
         || ' ' || (select count(*)::int from public.atend_eventos e where e.atendimento_id = at8 and e.tipo = 'resposta_atrasada')
         from public.atend_atendimentos where id = at8), 'nulo 0 1', 'token 2 (posse atual): a posse e liberada, sem novo resposta_atrasada');
     update public.atend_atendimentos set status = 'concluido', responder_apos = null where id = at8;
+
+    -- ===== token monotonico (ABA): a posse liberada nao recicla o token =====
+    -- posse 1 com token 1, respondida e liberada; posse 2 nova. No esquema antigo a posse 2 tambem teria token 1,
+    -- e uma resposta muito atrasada da posse 1 (token 1) liberaria a posse 2.
+    at9 := pg_temp.ent('+5511917000010', 'Teo Ramos');
+    perform pg_temp.msg(at9, 'lead', 'tem piscina');
+    perform pg_temp.vence(at9);
+    r := pg_temp.pega();
+    perform public.atend_registrar_mensagem(jsonb_build_object('atendimento_id', at9, 'direcao', 'saida', 'autor', 'ia',
+      'texto', 'resposta da posse 1', 'token', (r -> 0 ->> 'token')::int));
+    perform pg_temp.msg(at9, 'lead', 'e academia');
+    perform pg_temp.vence(at9);
+    r := pg_temp.pega();
+    tk := (r -> 0 ->> 'token')::int;
+    out := out || extensions.is(tk, 2, 'token monotonico: a posse 2, depois de a posse 1 ser liberada, recebe token 2 (nao 1)');
+    perform public.atend_registrar_mensagem(jsonb_build_object('atendimento_id', at9, 'direcao', 'saida', 'autor', 'ia',
+      'texto', 'resposta muito atrasada da posse 1', 'token', 1));
+    out := out || extensions.is((select a.resposta_tentativas || ' ' || (a.responder_apos = now() + interval '60 seconds')::text
+        || ' ' || (a.resposta_pega_em = now())::text from public.atend_atendimentos a where a.id = at9),
+      '1 true true', 'token antigo (1) da posse 1: a posse 2 continua de pe (tentativas, responder_apos e resposta_pega_em)');
+    out := out || extensions.is((select string_agg(dados::text, ',') from public.atend_eventos where atendimento_id = at9 and tipo = 'resposta_atrasada'),
+      jsonb_build_object('token', 1, 'token_atual', 2)::text, 'token antigo (1) da posse 1: evento resposta_atrasada');
+    perform public.atend_registrar_mensagem(jsonb_build_object('atendimento_id', at9, 'direcao', 'saida', 'autor', 'ia',
+      'texto', 'resposta da posse 2', 'token', tk));
+    out := out || extensions.is((select coalesce(responder_apos::text, 'nulo') || ' ' || resposta_tentativas
+        from public.atend_atendimentos where id = at9), 'nulo 0', 'token da posse 2: a posse 2 e liberada');
+    update public.atend_atendimentos set status = 'concluido', responder_apos = null where id = at9;
 
     -- ===== atend_contexto =====
     insert into public.atend_corretores (id, nome, whatsapp_e164, ordem) values (c1, 'Carlos Pereira T17', '+5511900017801', 1);
@@ -237,6 +267,16 @@ begin
     out := out || extensions.throws_ok('select public.atend_contexto(''00000000-0000-0000-0000-000000000000'')', '22023', null,
       'contexto de atendimento inexistente: erro 22023');
     update public.atend_atendimentos set status = 'concluido', responder_apos = null where id = at5;
+
+    -- ===== primeiro nome do lead pela mascara: e-mail ou telefone no campo de nome vira nulo =====
+    for i in 1..3 loop
+      atn := pg_temp.ent('+55119170001' || lpad(i::text, 2, '0'), nomes[i]);
+      ctx := public.atend_contexto(atn);
+      out := out || extensions.is(coalesce(ctx ->> 'lead_primeiro_nome', 'nulo') || ' ' || (strpos(ctx::text, crus[i]) > 0)::text
+          || ' ' || (ctx::text ~ '\d{8,}|@')::text,
+        'nulo false false', 'contexto: nome "' || nomes[i] || '" da lead_primeiro_nome nulo e nada cru no JSON');
+      update public.atend_atendimentos set status = 'concluido', responder_apos = null where id = atn;
+    end loop;
 
     -- ===== trava por telefone =====
     update public.atend_config set ia_max_respostas_dia_telefone = 2;
