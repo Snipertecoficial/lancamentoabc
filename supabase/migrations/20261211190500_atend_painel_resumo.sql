@@ -21,7 +21,7 @@ begin
   end if;
 
   with c as (
-    select a.id, a.distribuicao_iniciada_em, a.aceito_em, a.comprovado_em
+    select a.id, a.corretor_id, a.distribuicao_iniciada_em, a.aceito_em, a.comprovado_em
     from public.atend_atendimentos a
     where a.env = p_env and a.entrada_em >= p_de and a.entrada_em < p_ate
       and (p_corretor is null or a.corretor_id = p_corretor)
@@ -48,7 +48,9 @@ begin
     'sem_aceite', (select count(*) from c where c.distribuicao_iniciada_em is not null and c.aceito_em is null),
     'sem_comprovacao', (select count(*) from c
       where c.aceito_em is not null and c.comprovado_em is null
-        and exists (select 1 from public.atend_comprovacoes p where p.atendimento_id = c.id and p.vence_em < now())),
+        and exists (select 1 from public.atend_comprovacoes p
+                    where p.atendimento_id = c.id and p.corretor_id = c.corretor_id
+                      and p.recebida_em is null and p.vence_em < now())),
     'redistribuidos', (select count(*) from c
       where (select count(distinct cv.corretor_id) from public.atend_convites cv where cv.atendimento_id = c.id) >= 2
          or exists (select 1 from public.atend_eventos e

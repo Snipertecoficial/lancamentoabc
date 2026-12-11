@@ -47,13 +47,13 @@ declare
   c1 uuid := '00000000-0000-0000-0000-0000000025c1';
   c2 uuid := '00000000-0000-0000-0000-0000000025c2';
   c3 uuid := '00000000-0000-0000-0000-0000000025c3';
-  a1 uuid; a2 uuid; a3 uuid; a4 uuid; a5 uuid; a6 uuid;
+  a1 uuid; a2 uuid; a3 uuid; a4 uuid; a5 uuid; a6 uuid; a7 uuid; a8 uuid; a9 uuid; a10 uuid; a11 uuid;
   d0 constant text := '2020-03-01 12:00:00+00';
   jan text := '''production'', ''2020-03-01 00:00+00'', ''2020-03-02 00:00+00''';
   k1 uuid; k2 uuid;
 begin
   begin
-    out := out || extensions.plan(22);
+    out := out || extensions.plan(25);
 
     insert into auth.users(id, aud, role, email) values
       (ug, 'authenticated', 'authenticated', 'gestor-t25@example.invalid'),
@@ -73,6 +73,21 @@ begin
     a4 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900025004', 'nome', 'Davi T25', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
     a5 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900025005', 'nome', 'Eva T25', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
     a6 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900025006', 'nome', 'Fabio T25', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
+
+    a7 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900025007', 'nome', 'Gil T25', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
+    a8 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900025008', 'nome', 'Hana T25', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
+    a9 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900025009', 'nome', 'Ivo T25', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
+    a10 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900025010', 'nome', 'Jose T25', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
+    a11 := (public.atend_registrar_entrada(jsonb_build_object('env', 'staging', 'telefone_e164', '+5511900025011', 'nome', 'Kleber T25', 'origem', 'whatsapp')) ->> 'atendimento_id')::uuid;
+
+    -- a7, a8, a9: aceitos em 30 s, sem comprovado_em; so diferem na comprovacao (inseridas abaixo)
+    update public.atend_atendimentos set env = 'production', entrada_em = d0::timestamptz, status = 'aceito',
+      distribuicao_iniciada_em = d0::timestamptz, aceito_em = d0::timestamptz + interval '30 seconds',
+      corretor_id = case id when a7 then c1 when a8 then c2 else c1 end where id in (a7, a8, a9);
+    -- a10, a11: outra janela (2021-03-01), para provar o arredondamento da media: convites de 10 s e 11 s
+    update public.atend_atendimentos set env = 'production', entrada_em = '2021-03-01 12:00:00+00'::timestamptz, corretor_id = c3,
+      status = 'aceito', distribuicao_iniciada_em = '2021-03-01 12:00:00+00'::timestamptz,
+      aceito_em = '2021-03-01 12:00:30+00'::timestamptz where id in (a10, a11);
 
     -- a1: whatsapp, c1, distribuido 12:00:00, aceito 12:00:30, comprovado 12:05:30; convite aceito em 12 s
     update public.atend_atendimentos set env = 'production', entrada_em = d0::timestamptz, corretor_id = c1, status = 'comprovado',
@@ -98,10 +113,19 @@ begin
       (a2, c1, 1, d0::timestamptz, d0::timestamptz + interval '60 seconds', d0::timestamptz + interval '60 seconds', 'expirou'),
       (a2, c2, 2, d0::timestamptz + interval '70 seconds', d0::timestamptz + interval '130 seconds', d0::timestamptz + interval '90 seconds', 'aceitou'),
       (a3, c1, 1, d0::timestamptz, d0::timestamptz + interval '60 seconds', d0::timestamptz + interval '30 seconds', 'recusou'),
-      (a6, c1, 1, '2020-02-28 12:00:00+00'::timestamptz, '2020-02-28 12:01:00+00'::timestamptz, '2020-02-28 12:00:05+00'::timestamptz, 'aceitou');
+      (a6, c1, 1, '2020-02-28 12:00:00+00'::timestamptz, '2020-02-28 12:01:00+00'::timestamptz, '2020-02-28 12:00:05+00'::timestamptz, 'aceitou'),
+      (a7, c1, 1, d0::timestamptz, d0::timestamptz + interval '60 seconds', d0::timestamptz + interval '40 seconds', 'aceitou'),
+      (a10, c3, 1, '2021-03-01 12:00:00+00'::timestamptz, '2021-03-01 12:01:00+00'::timestamptz, '2021-03-01 12:00:10+00'::timestamptz, 'aceitou'),
+      (a11, c3, 1, '2021-03-01 12:00:00+00'::timestamptz, '2021-03-01 12:01:00+00'::timestamptz, '2021-03-01 12:00:11+00'::timestamptz, 'aceitou');
     insert into public.atend_comprovacoes(atendimento_id, corretor_id, pedida_em, vence_em) values
       (a1, c1, d0::timestamptz + interval '30 seconds', d0::timestamptz + interval '10 minutes'),
       (a2, c2, d0::timestamptz + interval '90 seconds', d0::timestamptz + interval '10 minutes');
+    insert into public.atend_comprovacoes(atendimento_id, corretor_id, pedida_em, vence_em, recebida_em) values
+      (a7, c1, d0::timestamptz + interval '30 seconds', d0::timestamptz + interval '10 minutes', d0::timestamptz + interval '100 seconds');  -- print recebido, sem decisao: nao conta
+    insert into public.atend_comprovacoes(atendimento_id, corretor_id, pedida_em, vence_em) values
+      (a8, c1, d0::timestamptz, d0::timestamptz + interval '5 minutes'),                    -- antiga, de outro corretor, vencida
+      (a8, c2, d0::timestamptz + interval '30 seconds', '2031-01-01 00:00:00+00'::timestamptz), -- do dono atual, dentro do prazo
+      (a9, c1, d0::timestamptz + interval '30 seconds', '2031-01-01 00:00:00+00'::timestamptz); -- do dono atual, dentro do prazo
     insert into public.atend_eventos(atendimento_id, tipo, ator, dados) values (a3, 'devolvido_roleta', 'gestor', '{}'::jsonb);
 
     insert into public.atend_ocorrencias(atendimento_id, corretor_id, tipo, ocorrida_em, status) values
@@ -133,12 +157,14 @@ begin
 
     -- ===== cenario =====
     out := out || extensions.is(pg_temp.valor(ug, format('select public.atend_resumo(%s)::text', jan)),
-      ('{"recebidos":4,"distribuidos":3,"aceitos":2,"comprovados":1,"sem_aceite":1,"sem_comprovacao":1,"redistribuidos":2,'
-       '"velocidade_corretor_s":{"media":16,"mediana":16},"espera_lead_s":{"media":60,"mediana":60},'
+      ('{"recebidos":7,"distribuidos":6,"aceitos":5,"comprovados":1,"sem_aceite":1,"sem_comprovacao":1,"redistribuidos":2,'
+       '"velocidade_corretor_s":{"media":24,"mediana":20},"espera_lead_s":{"media":42,"mediana":30},'
        '"primeiro_contato_s":{"media":300,"mediana":300}}')::jsonb::text,
       'resumo: contagens e tempos batem com o cenario');
-    out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s)->''velocidade_corretor_s''->>''media'')', jan)), '16', 'resumo: velocidade media 16 s (12 e 20)');
-    out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s)->''velocidade_corretor_s''->>''mediana'')', jan)), '16', 'resumo: velocidade mediana 16 s');
+    out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s)->''velocidade_corretor_s''->>''media'')', jan)), '24', 'resumo: velocidade media 24 s (12, 20 e 40)');
+    out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s)->''velocidade_corretor_s''->>''mediana'')', jan)), '20', 'resumo: velocidade mediana 20 s, diferente da media');
+    out := out || extensions.is(pg_temp.valor(ug, 'select (public.atend_resumo(''production'', ''2021-03-01'', ''2021-03-02'')->''velocidade_corretor_s'')::text'),
+      '{"media":11,"mediana":11}'::jsonb::text, 'resumo: media 10,5 s arredonda para 11 s inteiros');
 
     out := out || extensions.is(pg_temp.valor(ug, 'select (public.atend_resumo(''production'', ''2020-02-27'', ''2020-02-29'')->>''recebidos'')'), '1',
       'resumo: so conta quem entrou no periodo (a6 aparece so na janela dele)');
@@ -148,13 +174,18 @@ begin
       'resumo: staging nao enxerga os aceitos de producao');
 
     -- ===== filtros =====
-    out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s, %L)->>''recebidos'')', jan, c1)), '1', 'resumo: filtro de corretor restringe');
+    out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s, %L)->>''recebidos'')', jan, c1)), '3', 'resumo: filtro de corretor restringe');
     out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s, null, ''form'')->>''recebidos'')', jan)), '1', 'resumo: filtro de origem restringe');
     out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s, %L, ''form'')->>''recebidos'')', jan, c1)), '0', 'resumo: os dois filtros juntos se somam');
 
+    out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s, %L)->>''sem_comprovacao'')', jan, c1)), '0',
+      'sem_comprovacao: print recebido sem decisao (a7) e comprovacao ainda no prazo (a9) nao contam');
+    out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_resumo(%s, %L)->>''sem_comprovacao'')', jan, c2)), '1',
+      'sem_comprovacao: so a2 conta; a8 tem comprovacao vencida de outro corretor, mas a do dono atual esta no prazo');
+
     -- ===== perfil =====
     out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_perfil_corretor(%L, %s)->''convites'')::text', c1, jan)),
-      '{"recebidos":3,"aceitos":1,"recusados":1,"expirados":1}'::jsonb::text, 'perfil: convites contados por resultado, so do periodo');
+      '{"recebidos":4,"aceitos":2,"recusados":1,"expirados":1}'::jsonb::text, 'perfil: convites contados por resultado, so do periodo');
     out := out || extensions.is(pg_temp.valor(ug, format('select (public.atend_perfil_corretor(%L, %s)->''ocorrencias'')::text', c1, jan)),
       '[{"tipo":"nao_aceitou","status":"registrada","n":1},{"tipo":"recusou","status":"confirmada","n":1},{"tipo":"recusou","status":"registrada","n":2}]'::jsonb::text,
       'perfil: ocorrencias por tipo e status, so do periodo e do env');
