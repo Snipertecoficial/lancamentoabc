@@ -19,9 +19,9 @@ const MSG_SEM_JANELA = "O horário de operação precisa de pelo menos uma faixa
 const CAMPOS = [
   { key: "prazo_aceite_s", label: "Prazo de aceite (segundos)", min: 10, max: 300, ajuda: "Tempo que o corretor chamado tem para aceitar o lead antes de ele passar para o próximo." },
   { key: "prazo_comprovacao_s", label: "Prazo de comprovação (segundos)", min: 30, max: 600, ajuda: "Tempo que o corretor tem, depois de aceitar, para mandar o print do primeiro contato." },
-  { key: "max_ciclos", label: "Máximo de ciclos", min: 1, max: 10, ajuda: "Quantas rodadas a roleta faz pelos corretores antes de só alertar os gestores." },
-  { key: "pausa_ciclo_s", label: "Pausa entre ciclos (segundos)", min: 60, max: 3600, ajuda: "Espera entre o fim de uma rodada sem aceite e o começo da próxima." },
-  { key: "retorno_mesmo_corretor_dias", label: "Retorno ao mesmo corretor (dias)", min: 1, max: 90, ajuda: "Dentro desse prazo, o cliente que volta é atendido pelo corretor de antes." },
+  { key: "max_ciclos", label: "Máximo de ciclos", min: 1, max: 10, ajuda: "Quantas rodadas a roleta faz antes de parar e apenas repetir o alerta aos gestores." },
+  { key: "pausa_ciclo_s", label: "Pausa entre ciclos (segundos)", min: 60, max: 3600, ajuda: "Espera entre uma rodada sem aceite e a próxima. Durante a pausa o lead fica como prioritário e os gestores já foram avisados." },
+  { key: "retorno_mesmo_corretor_dias", label: "Retorno ao mesmo corretor (dias)", min: 1, max: 90, ajuda: "Se o cliente voltar até esse número de dias depois da última atividade, fica com o corretor anterior (se ele estiver ativo), sem passar pela roleta." },
 ];
 
 const limpaWhatsapp = (v) => v.replace(/[\s().-]/g, "");
@@ -149,6 +149,7 @@ export default function ConfigPage() {
   const qc = useQueryClient();
   const [aviso, setAviso] = useState(null); // on the page: it must outlive the form remount after a save
   const [versao, setVersao] = useState(0);
+  const [snap, setSnap] = useState(null); // the config the form was built from (frozen until save or "Recarregar")
 
   const cfg = useQuery({
     queryKey: ["atend_config_ler"],
@@ -160,16 +161,22 @@ export default function ConfigPage() {
     ...POLL,
   });
 
-  // After a save the form is rebuilt from the freshly read config, so its baseline is what is now stored.
-  const recarregar = async () => {
-    await qc.invalidateQueries({ queryKey: ["atend_config_ler"] });
-    setVersao((v) => v + 1);
-  };
+  if (cfg.data && snap === null) setSnap(cfg.data);
 
+  // Rebuilds the form from the config now stored: new baseline, local edits dropped.
+  const refazer = (data) => { setSnap(data); setVersao((v) => v + 1); };
+  // After a save the form is rebuilt from the freshly read config, so its baseline is what is now stored.
+  const aposSalvar = async () => {
+    await qc.invalidateQueries({ queryKey: ["atend_config_ler"] });
+    refazer(qc.getQueryData(["atend_config_ler"]));
+  };
+  const mudouFora = !!cfg.data && !!snap && !igual(cfg.data, snap);
+
+  // A failed background refetch keeps the data (isError with data): the form, and what was typed in it, stays.
   let body;
-  if (cfg.isPending) body = <p className="px-4 py-8 text-[14px] text-[#B8BEC5]">Carregando…</p>;
-  else if (cfg.isError) body = <LoadError what="a configuração" onRetry={() => cfg.refetch()} />;
-  else body = <ConfigForm key={versao} inicial={cfg.data} onSalvo={recarregar} onAviso={setAviso} />;
+  if (cfg.isPending || (cfg.data && !snap)) body = <p className="px-4 py-8 text-[14px] text-[#B8BEC5]">Carregando…</p>;
+  else if (cfg.isError && !cfg.data) body = <LoadError what="a configuração" onRetry={() => cfg.refetch()} />;
+  else body = <ConfigForm key={versao} inicial={snap} onSalvo={aposSalvar} onAviso={setAviso} />;
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5 pb-8">
@@ -181,6 +188,12 @@ export default function ConfigPage() {
         >
           <p className="min-w-0 break-words">{aviso.msg}</p>
           <button type="button" onClick={() => setAviso(null)} className={`shrink-0 rounded px-2 py-1 text-[13px] font-medium text-[#E8EEF5] hover:text-white ${focusRing}`}>Fechar aviso</button>
+        </div>
+      )}
+      {mudouFora && (
+        <div role="alert" data-testid="aviso-mudou" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#F0C674]/30 bg-[#F0C674]/10 px-3 py-2 text-[14px] text-[#F0C674]">
+          <p className="min-w-0 break-words">A configuração mudou em outra sessão.</p>
+          <button type="button" onClick={() => { setAviso(null); refazer(cfg.data); }} className={btnGhost}>Recarregar</button>
         </div>
       )}
       <Panel label="Configuração da operação" title="Operação">{body}</Panel>

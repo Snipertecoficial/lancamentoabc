@@ -93,8 +93,9 @@ export default function ConhecimentoPage() {
   const limite = hoje();
 
   let blocoAbertas;
+  // A failed background refetch keeps the data (isError with data): the lists, and answers being typed, stay.
   if (abertas.isPending) blocoAbertas = <Carregando />;
-  else if (abertas.isError) blocoAbertas = <LoadError what="as perguntas sem resposta" onRetry={() => abertas.refetch()} />;
+  else if (abertas.isError && !abertas.data) blocoAbertas = <LoadError what="as perguntas sem resposta" onRetry={() => abertas.refetch()} />;
   else if (abertas.data.length === 0) blocoAbertas = <Empty title="Nenhuma pergunta sem resposta.">Quando a IA não souber responder um cliente, a pergunta aparece aqui.</Empty>;
   else {
     blocoAbertas = (
@@ -106,7 +107,7 @@ export default function ConhecimentoPage() {
 
   let blocoRespondidas;
   if (respondidas.isPending) blocoRespondidas = <Carregando />;
-  else if (respondidas.isError) blocoRespondidas = <LoadError what="as perguntas respondidas" onRetry={() => respondidas.refetch()} />;
+  else if (respondidas.isError && !respondidas.data) blocoRespondidas = <LoadError what="as perguntas respondidas" onRetry={() => respondidas.refetch()} />;
   else if (respondidas.data.length === 0) blocoRespondidas = <Empty title="Nenhuma pergunta respondida ainda.">As respostas que você salvar aparecem aqui.</Empty>;
   else {
     blocoRespondidas = (
@@ -128,7 +129,7 @@ export default function ConhecimentoPage() {
 
   let blocoDocs;
   if (docs.isPending) blocoDocs = <Carregando />;
-  else if (docs.isError) blocoDocs = <LoadError what="os documentos da base" onRetry={() => docs.refetch()} />;
+  else if (docs.isError && !docs.data) blocoDocs = <LoadError what="os documentos da base" onRetry={() => docs.refetch()} />;
   else if (docs.data.length === 0) blocoDocs = <Empty title="Nenhum documento na base.">Os documentos que a IA usa para responder aparecem aqui.</Empty>;
   else {
     blocoDocs = (

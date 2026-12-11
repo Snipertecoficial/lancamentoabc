@@ -253,6 +253,16 @@ describe("carregamento", () => {
     expect(painel("Documentos da base").textContent).toContain("Tabela de obras");
   });
 
+  test("refetch que falha mantém a lista e a resposta que estava sendo digitada", async () => {
+    await mount();
+    await type(campo(7), "Aceita, com entrada.");
+    R.abertas = { data: null, error: { message: "boom" } };
+    await act(async () => { await client.refetchQueries({ queryKey: ["atend_lacunas"] }); });
+    await flush();
+    expect(painel("Perguntas sem resposta").textContent).not.toContain("Não foi possível carregar");
+    expect(campo(7).value).toBe("Aceita, com entrada.");
+  });
+
   test("toda consulta atualiza a cada 20 s e não em segundo plano", async () => {
     await mount();
     expect(mockQueryOptions.length).toBeGreaterThanOrEqual(3);

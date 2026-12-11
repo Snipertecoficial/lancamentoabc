@@ -312,3 +312,48 @@ describe("erro do banco", () => {
     expect(achar(container.querySelector('[role="alert"]'), "alerta").textContent).toContain("Você não tem permissão para esta ação.");
   });
 });
+
+describe("refetch em segundo plano", () => {
+  const refetch = async () => { await act(async () => { await client.refetchQueries({ queryKey: ["atend_config_ler"] }); }); await flush(); };
+
+  test("refetch que falha não troca o form pelo LoadError nem apaga o que foi digitado", async () => {
+    await mount();
+    await type(field("Máximo de ciclos"), "6");
+    R.rpc.atend_config_ler = { data: null, error: { message: "boom" } };
+    await refetch();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(field("Máximo de ciclos").value).toBe("6");
+    expect(btn("Salvar")).toBeDefined();
+  });
+
+  test("config diferente no refetch: avisa, mantém a edição e 'Recarregar' refaz o baseline", async () => {
+    await mount();
+    expect(text()).not.toContain("A configuração mudou em outra sessão.");
+    await type(field("Máximo de ciclos"), "6");
+    R.rpc.atend_config_ler = { data: { ...CONFIG, prazo_aceite_s: 120 }, error: null };
+    await refetch();
+    expect(achar(container.querySelector('[data-testid="aviso-mudou"]'), "aviso de mudança").textContent).toContain("A configuração mudou em outra sessão.");
+    expect(field("Máximo de ciclos").value).toBe("6");
+    expect(field("Prazo de aceite (segundos)").value).toBe("60");
+    await click(btn("Recarregar"));
+    expect(container.querySelector('[data-testid="aviso-mudou"]')).toBeNull();
+    expect(field("Prazo de aceite (segundos)").value).toBe("120");
+    expect(field("Máximo de ciclos").value).toBe("3");
+    await click(btn("Salvar"));
+    expect(rpcCalls("atend_config_salvar")).toHaveLength(0);
+  });
+
+  test("refetch com a mesma config não mostra o aviso", async () => {
+    await mount();
+    await refetch();
+    expect(container.querySelector('[data-testid="aviso-mudou"]')).toBeNull();
+  });
+
+  test("o próprio salvar não dispara o aviso de mudança", async () => {
+    await mount();
+    await type(field("Máximo de ciclos"), "4");
+    R.rpc.atend_config_ler = { data: { ...CONFIG, max_ciclos: 4 }, error: null };
+    await click(btn("Salvar"));
+    expect(container.querySelector('[data-testid="aviso-mudou"]')).toBeNull();
+  });
+});
