@@ -52,14 +52,14 @@ language plpgsql as $$
 declare
   out text[] := '{}';
   pg text := '+5511900017901';
-  at1 uuid; at2 uuid; at3 uuid; at4 uuid; at5 uuid; at6 uuid; at7 uuid;
+  at1 uuid; at2 uuid; at3 uuid; at4 uuid; at5 uuid; at6 uuid; at7 uuid; at8 uuid;
   c1 uuid := '00000000-0000-0000-0000-0000000017c1';
   r jsonb; ctx jsonb;
   m1 bigint; m2 bigint; mi bigint;
   s0 bigint; q0 bigint;
 begin
   begin
-    out := out || extensions.plan(48);
+    out := out || extensions.plan(54);
 
     update public.atend_config set gestores_whatsapp = array[pg], horario_operacao = null, alerta_repetido_s = 900,
       agrupar_s = 8, resposta_posse_s = 60, resposta_max_tentativas = 3, ia_max_chars = 2000,
@@ -175,6 +175,30 @@ begin
       'ia_pausada: tentativas intactas');
     update public.atend_atendimentos set status = 'concluido', responder_apos = null where id = at3;
 
+    -- ===== token de posse: resposta atrasada de uma posse vencida =====
+    at8 := pg_temp.ent('+5511917000009', 'Edu Neves');
+    perform pg_temp.msg(at8, 'lead', 'tem garagem');
+    perform pg_temp.vence(at8);
+    r := pg_temp.pega();
+    out := out || extensions.is((r -> 0 ->> 'token')::int, 1, 'token: o worker A pega com token 1');
+    perform pg_temp.vence(at8);
+    r := pg_temp.pega();
+    out := out || extensions.is((r -> 0 ->> 'token')::int, 2, 'token: posse de A vence e o worker B pega com token 2');
+    perform public.atend_registrar_mensagem(jsonb_build_object('atendimento_id', at8, 'direcao', 'saida', 'autor', 'ia',
+      'texto', 'resposta atrasada de A', 'token', 1));
+    out := out || extensions.is((select (select count(*)::int from public.atend_mensagens m where m.atendimento_id = at8 and m.autor = 'ia')
+        || ' ' || a.resposta_tentativas || ' ' || (a.responder_apos = now() + interval '60 seconds')::text
+        || ' ' || (a.resposta_pega_em = now())::text from public.atend_atendimentos a where a.id = at8),
+      '1 2 true true', 'token 1 atrasado: mensagem gravada, posse de B intacta (tentativas 2, responder_apos e resposta_pega_em)');
+    out := out || extensions.is((select string_agg(dados::text, ',') from public.atend_eventos where atendimento_id = at8 and tipo = 'resposta_atrasada'),
+      jsonb_build_object('token', 1, 'tentativa_atual', 2)::text, 'token 1 atrasado: evento resposta_atrasada so com os numeros');
+    perform public.atend_registrar_mensagem(jsonb_build_object('atendimento_id', at8, 'direcao', 'saida', 'autor', 'ia',
+      'texto', 'resposta de B', 'token', 2));
+    out := out || extensions.is((select coalesce(responder_apos::text, 'nulo') || ' ' || resposta_tentativas
+        || ' ' || (select count(*)::int from public.atend_eventos e where e.atendimento_id = at8 and e.tipo = 'resposta_atrasada')
+        from public.atend_atendimentos where id = at8), 'nulo 0 1', 'token 2 (posse atual): a posse e liberada, sem novo resposta_atrasada');
+    update public.atend_atendimentos set status = 'concluido', responder_apos = null where id = at8;
+
     -- ===== atend_contexto =====
     insert into public.atend_corretores (id, nome, whatsapp_e164, ordem) values (c1, 'Carlos Pereira T17', '+5511900017801', 1);
     at5 := pg_temp.ent('+5511917000005', 'Bia Souza Lima', 'bia.t17@example.com');
@@ -268,6 +292,13 @@ begin
     perform public.atend_varrer_prazos();
     out := out || extensions.is((select count(*)::int || ' ' || min(convert_from(body, 'UTF8')) from net.http_request_queue where id > q0),
       '1 {"evento": "saida"}', 'varredura com 2 conversas vencidas: 1 aviso ao n8n na rodada');
+    -- trava total atingida (ja ha respostas da IA nas ultimas 24 h): o pegar devolveria [], entao nao avisa
+    update public.atend_config set ia_max_respostas_dia = 1;
+    select coalesce(max(id), 0) into q0 from net.http_request_queue;
+    perform public.atend_varrer_prazos();
+    out := out || extensions.is((select count(*)::int from net.http_request_queue where id > q0), 0,
+      'trava total atingida com conversas vencidas: a varredura nao avisa o n8n');
+    update public.atend_config set ia_max_respostas_dia = 1000000;
     update public.atend_atendimentos set ia_pausada = true where id in (at4, at7);
     select coalesce(max(id), 0) into q0 from net.http_request_queue;
     perform public.atend_varrer_prazos();
