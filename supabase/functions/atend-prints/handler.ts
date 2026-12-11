@@ -33,11 +33,39 @@ function anoMes(): string {
   return `${v("year")}/${v("month")}`;
 }
 
+// formato dos cabeçalhos: conferido ANTES de ler o corpo (pedido sem assinatura não consome o corpo)
+function cabecalhosOk(req: Request): boolean {
+  return TS_RE.test(req.headers.get("x-atend-ts") ?? "") && SIG_RE.test(req.headers.get("x-atend-sig") ?? "");
+}
+
 async function assinaturaOk(req: Request, hash: string, deps: AtendPrintsDeps): Promise<boolean> {
-  const ts = req.headers.get("x-atend-ts") ?? "";
-  const sig = req.headers.get("x-atend-sig") ?? "";
-  if (!TS_RE.test(ts) || !SIG_RE.test(sig)) return false;
-  return await deps.verificar(ts, hash, sig);
+  if (!cabecalhosOk(req)) return false;
+  return await deps.verificar(req.headers.get("x-atend-ts")!, hash, req.headers.get("x-atend-sig")!);
+}
+
+// Lê o corpo com teto: passou de `teto` bytes, cancela o stream e devolve null (nunca guarda mais que o teto).
+async function lerComTeto(req: Request, teto: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!req.body) return new Uint8Array(0);
+  const leitor = req.body.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > teto) {
+      await leitor.cancel();
+      return null;
+    }
+    partes.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let pos = 0;
+  for (const p of partes) {
+    bytes.set(p, pos);
+    pos += p.byteLength;
+  }
+  return bytes;
 }
 
 export async function handleAtendPrints(req: Request, deps: AtendPrintsDeps): Promise<Response> {
@@ -46,12 +74,16 @@ export async function handleAtendPrints(req: Request, deps: AtendPrintsDeps): Pr
 
   try {
     if (rota.endsWith("/upload")) {
-      const bytes = new Uint8Array(await req.arrayBuffer());
+      // 1) sem assinatura bem formada: 401 sem tocar no corpo
+      if (!cabecalhosOk(req)) return json(401, { error: "assinatura" });
+      // 2) corpo lido com teto: acima de 5 MB nunca seria aceito, então 413 sem continuar lendo
+      const bytes = await lerComTeto(req, MAX_BYTES);
+      if (!bytes) return json(413, { error: "tamanho" });
+      // 3) HMAC sobre sha256hex(corpo) -> 401; 4) tipo -> 415
       if (!(await assinaturaOk(req, await sha256HexBytes(bytes), deps))) return json(401, { error: "assinatura" });
       const tipo = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
       const ext = EXTENSOES[tipo];
       if (!ext) return json(415, { error: "tipo" });
-      if (bytes.byteLength > MAX_BYTES) return json(413, { error: "tamanho" });
       const path = `${anoMes()}/${crypto.randomUUID()}.${ext}`;
       await deps.upload(path, bytes, tipo);
       return json(200, { path });

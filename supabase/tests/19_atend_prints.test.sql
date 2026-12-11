@@ -18,7 +18,7 @@ declare
   n int;
 begin
   begin
-    out := out || extensions.plan(23);
+    out := out || extensions.plan(26);
 
     -- ===== bucket =====
     out := out || extensions.is((select public from storage.buckets where id = 'atend-comprovacoes'), false,
@@ -104,6 +104,18 @@ begin
       'marcar_apagados: marca so o caminho que existe e devolve 1');
     out := out || extensions.is(public.atend_prints_vencidos(200) ? 't19/vencido.png', false,
       'vencidos: depois de marcar_apagados, o print sai da lista');
+
+    -- ===== upload orfao (objeto no bucket sem comprovacao) tambem vence =====
+    insert into storage.objects (bucket_id, name, created_at) values
+      ('atend-comprovacoes', 't19/orfao-velho.png', now() - interval '91 days'),
+      ('atend-comprovacoes', 't19/orfao-novo.png', now() - interval '89 days'),
+      ('atend-comprovacoes', 't19/recente.png', now() - interval '91 days');
+    out := out || extensions.is(public.atend_prints_vencidos(200) ? 't19/orfao-velho.png', true,
+      'vencidos: upload orfao de 91 dias aparece');
+    out := out || extensions.is(public.atend_prints_vencidos(200) ? 't19/orfao-novo.png', false,
+      'vencidos: upload orfao de 89 dias nao aparece');
+    out := out || extensions.is(public.atend_prints_vencidos(200) ? 't19/recente.png', false,
+      'vencidos: objeto antigo com comprovacao recebida ha 89 dias nao e orfao e nao aparece');
 
     -- ===== job e pedido assinado de limpeza =====
     out := out || extensions.is((select schedule from cron.job where jobname = 'atend-limpar-prints'), '30 6 * * *',

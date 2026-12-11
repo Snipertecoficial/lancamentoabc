@@ -74,6 +74,72 @@ Deno.test("upload: verificar recebe ts, sha256hex do corpo e sig", async () => {
   assertEquals(calls.verificar, [[TS, esperado, SIG]]);
 });
 
+// corpo em stream que registra quanto foi puxado (prova se o handler leu ou não o corpo)
+function corpoEspiao(pedaco: number, total = Infinity) {
+  const estado = { puxados: 0, cancelado: false };
+  const stream = new ReadableStream<Uint8Array>({
+    pull(c) {
+      if (estado.puxados >= total) return c.close();
+      estado.puxados += pedaco;
+      c.enqueue(new Uint8Array(pedaco));
+    },
+    cancel() {
+      estado.cancelado = true;
+    },
+  }, { highWaterMark: 0 }); // sem pré-leitura: só conta o que o handler de fato puxar
+  return { stream, estado };
+}
+
+function pedidoStream(stream: ReadableStream<Uint8Array>, assinado: boolean) {
+  const headers = new Headers({ "content-type": "image/png" });
+  if (assinado) {
+    headers.set("x-atend-ts", TS);
+    headers.set("x-atend-sig", SIG);
+  }
+  return new Request(`${BASE}/upload`, { method: "POST", headers, body: stream });
+}
+
+Deno.test("upload sem assinatura -> 401 sem ler o corpo", async () => {
+  const { deps, calls } = fakeDeps();
+  const { stream, estado } = corpoEspiao(64 * 1024, 1024 * 1024);
+  const r = await handleAtendPrints(pedidoStream(stream, false), deps);
+  assertEquals(r.status, 401);
+  assertEquals(estado.puxados, 0);
+  assertEquals(calls.verificar.length + calls.upload.length, 0);
+});
+
+Deno.test("upload com assinatura malformada -> 401 sem ler o corpo nem chamar verificar", async () => {
+  const { deps, calls } = fakeDeps();
+  const { stream, estado } = corpoEspiao(64 * 1024, 1024 * 1024);
+  const req = pedidoStream(stream, false);
+  req.headers.set("x-atend-ts", TS);
+  req.headers.set("x-atend-sig", "nao-e-hex");
+  const r = await handleAtendPrints(req, deps);
+  assertEquals(r.status, 401);
+  assertEquals(estado.puxados, 0);
+  assertEquals(calls.verificar.length, 0);
+});
+
+Deno.test("upload: corpo de 20 MB -> 413 parando no teto, sem verificar nem gravar", async () => {
+  const { deps, calls } = fakeDeps();
+  const pedaco = 64 * 1024;
+  const { stream, estado } = corpoEspiao(pedaco, 4 * MAX_BYTES);
+  const r = await handleAtendPrints(pedidoStream(stream, true), deps);
+  assertEquals(r.status, 413);
+  // para no primeiro pedaço que passa de MAX_BYTES + 1: nunca puxa mais que isso
+  assert(estado.puxados <= MAX_BYTES + 1 + pedaco, `puxou ${estado.puxados} bytes`);
+  assert(estado.cancelado, "o stream deveria ser cancelado");
+  assertEquals(calls.verificar.length + calls.upload.length, 0);
+});
+
+Deno.test("upload: corpo de exatamente 5 MB em pedaços -> 200", async () => {
+  const { deps, calls } = fakeDeps();
+  const { stream } = corpoEspiao(1024 * 1024, MAX_BYTES);
+  const r = await handleAtendPrints(pedidoStream(stream, true), deps);
+  assertEquals(r.status, 200);
+  assertEquals(calls.upload[0][1].byteLength, MAX_BYTES);
+});
+
 Deno.test("upload text/plain -> 415 e o upload não é chamado", async () => {
   const { deps, calls } = fakeDeps();
   const r = await handleAtendPrints(pedido("upload", CORPO, "text/plain"), deps);
