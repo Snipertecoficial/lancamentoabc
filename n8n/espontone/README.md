@@ -44,3 +44,11 @@ Base: github.com/n8n-io/n8n, `packages/nodes-base/nodes/`. Não foi possível co
 - Envio em cadeia de nós de item único: "Enviar parte 1" → "Conferir parte 1" → IF (saiu com id e há parte 2) → espera 1 s → digitando (se houver `wa_message_id` do lead) → "Enviar parte 2" → … até 3 partes. Falha ou última parte: "Conferir envio"; registro da saída só depois de `respostaEnviada` (todas as partes com id). Cada envio tem retry próprio, então uma falha não reenvia as partes que já saíram.
 - OpenAI por HTTP Request com a credencial OpenAI do n8n: embeddings `text-embedding-3-small`, conversa e extrator `gpt-4o-mini` (temperatura 0,2; o extrator em JSON mode); timeout de 20 s por chamada. Prompts em `prompts/atendente.md` e `prompts/interesse.md`.
 - Na importação não há nó a apontar além das credenciais.
+
+## Fluxo 03 Print
+- Chamado pelo 01 Entrada (Execute Workflow Trigger com `telefone_e164`, `midia_id`, `mime`, `wa_message_id`). Pode chegar mais de um print: o laço "Um print por vez" processa um de cada vez, e todo caminho (inclusive erro) termina em "Enviar resposta ao corretor" e volta ao laço.
+- Baixa a mídia como o 01 (360dialog), confere mime (jpeg/png/webp) e tamanho (até 5 MB), calcula o sha256 e pede `atend_assinar(hash)`; o segredo nunca passa pelo n8n. O upload vai para `functions/v1/atend-prints/upload` (só HMAC, sem Authorization) com os bytes crus.
+- O sha256 é calculado em `lib/visao.js` sem `require` (o Code do n8n pode não liberar `crypto`); o teste confere com o `crypto` do Node.
+- O Postgres não devolve binário: "Preparar upload" religa a imagem do nó que a calculou, só até o upload. "Conferir upload" devolve só json (regra LGPD: a imagem não fica no n8n); depois da visão o base64 também sai do item.
+- A visão (`gpt-4o`, JSON mode, `prompts/visao.md`) só descreve; quem decide válido/duvidoso/inválido é `atend_registrar_comprovacao`. Settings com `saveDataErrorExecution` e `saveDataSuccessExecution` em `none` (o log não pode guardar telefone nem imagem).
+- Na importação: escolher as credenciais e, no 01 Entrada, apontar "Chamar fluxo 03 Print" para este fluxo.

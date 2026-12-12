@@ -1,0 +1,846 @@
+{
+  "name": "Espontone | 03 Print",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "telefone_e164",
+              "type": "string"
+            },
+            {
+              "name": "midia_id",
+              "type": "string"
+            },
+            {
+              "name": "mime",
+              "type": "string"
+            },
+            {
+              "name": "wa_message_id",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "63165bee-3ed1-4901-8768-54c94398023d",
+      "name": "Receber print do fluxo 01",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "d152c8c7-d228-4314-a8b5-fec6617fb006",
+      "name": "Um print por vez",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        260,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://waba-v2.360dialog.io/{{ $json.midia_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "d2e6d1f5-000d-4fc7-9d06-cb308888cf94",
+      "name": "Buscar dados da mídia",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        360
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cada volta do laço tem um print só. Mime fora de jpeg/png/webp ou arquivo acima de 5 MB: aviso de formato.\n// Doc 360dialog: trocar o host lookaside.fbsbx.com por waba-v2.360dialog.io e tirar as barras invertidas.\nconst print = $('Um print por vez').first().json;\nconst dados = $input.first().json;\nconst mime = String(print.mime ?? '').split(';')[0].trim().toLowerCase();\nif (!['image/jpeg', 'image/png', 'image/webp'].includes(mime) || Number(dados.file_size ?? 0) > 5 * 1024 * 1024) {\n  return [{ json: { ok: false, motivo: 'formato' } }];\n}\nconst url = String(dados.url ?? '').replace('https://lookaside.fbsbx.com', 'https://waba-v2.360dialog.io').replace(/\\\\/g, '');\nif (!url) return [{ json: { ok: false, motivo: 'falha' } }];\nreturn [{ json: { ok: true, url_download: url } }];"
+      },
+      "id": "4c718f0c-9364-4e62-9516-fe879b4ddc0f",
+      "name": "Conferir mídia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9781626c-5745-43eb-8234-f716324c063d",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f1ceddb5-eacc-4770-a7f6-35e3b76572ae",
+      "name": "Mídia aceita?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url_download }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "bae73b62-6c44-4d69-9cee-95f5e0d4fb11",
+      "name": "Baixar imagem",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        360
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:visao}}\n\n// Único nó que lê os bytes: confere tamanho, calcula o sha256 e o base64 (para a visão) e deixa o mime do corretor no binário.\nconst print = $('Um print por vez').first().json;\nconst mime = String(print.mime ?? '').split(';')[0].trim().toLowerCase();\nconst item = $input.first();\nif (!item.binary || !item.binary.data) return [{ json: { ok: false, motivo: 'falha' } }];\nconst bytes = await this.helpers.getBinaryDataBuffer(0, 'data');\nif (!bytes.length) return [{ json: { ok: false, motivo: 'falha' } }];\nif (bytes.length > 5 * 1024 * 1024) return [{ json: { ok: false, motivo: 'formato' } }];\nreturn [{\n  json: { ok: true, hash: sha256Hex(bytes), base64: bytes.toString('base64'), mime },\n  binary: { data: { ...item.binary.data, mimeType: mime } },\n}];"
+      },
+      "id": "c0a2de8b-278e-4829-9591-c6099c0777ac",
+      "name": "Calcular hash da imagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "82436c52-8564-4b17-a74c-3caea8be2020",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8112f3d6-22d3-4d69-9c71-01f5627b6296",
+      "name": "Imagem pronta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1820,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_assinar($1)",
+        "options": {
+          "queryReplacement": "={{ [$json.hash] }}"
+        }
+      },
+      "id": "ea92085b-20ce-4501-b143-f8f8b02feefc",
+      "name": "Assinar upload",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2080,
+        360
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// O Postgres não devolve o binário: religa a imagem do nó que a calculou (só até o upload).\nconst assinatura = $input.first().json.atend_assinar;\nif (!assinatura || !assinatura.ts || !assinatura.sig) return [{ json: { ok: false, motivo: 'falha' } }];\nconst imagem = $('Calcular hash da imagem').first();\nreturn [{ json: { ok: true, ts: String(assinatura.ts), sig: assinatura.sig, mime: imagem.json.mime }, binary: imagem.binary }];"
+      },
+      "id": "c624a0eb-80c5-4eaf-bba4-70255a3477a2",
+      "name": "Preparar upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6aefd329-9a73-4c0b-85b6-7b48498c5e43",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3e683c6e-4727-4027-83c5-4f0e527fb4f4",
+      "name": "Assinatura ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2600,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://cnsmmwbqfbaimwexmtkx.supabase.co/functions/v1/atend-prints/upload",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-atend-ts",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "x-atend-sig",
+              "value": "={{ $json.sig }}"
+            },
+            {
+              "name": "content-type",
+              "value": "={{ $json.mime }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "90c8d847-4237-47ae-9cad-40504efb85dc",
+      "name": "Enviar imagem ao Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        360
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Daqui em diante o item leva só json: o binário da imagem não segue adiante.\nconst resposta = $input.first().json;\nif (typeof resposta.path !== 'string' || !resposta.path) return [{ json: { ok: false, motivo: 'falha' } }];\nconst imagem = $('Calcular hash da imagem').first().json;\nreturn [{ json: { ok: true, path: resposta.path, base64: imagem.base64, mime: imagem.mime } }];"
+      },
+      "id": "2a019507-0c47-4a97-ab96-48b494d94bee",
+      "name": "Conferir upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7313471a-82ed-44a7-89bd-00dfa01b98e9",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "aefcdb0e-b629-4e61-96e9-98cfb15adfd0",
+      "name": "Upload ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3380,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const PROMPT = {{prompt:visao}};\nconst { path, base64, mime } = $input.first().json;\nconst corpo = {\n  model: 'gpt-4o',\n  response_format: { type: 'json_object' },\n  temperature: 0,\n  messages: [\n    { role: 'system', content: PROMPT },\n    { role: 'user', content: [\n      { type: 'text', text: 'Descreva este print.' },\n      { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + base64 } },\n    ] },\n  ],\n};\nreturn [{ json: { path, corpo } }];"
+      },
+      "id": "aaf59eec-e8c8-4b07-8521-8b43f660901f",
+      "name": "Preparar visão",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3640,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corpo) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "4d7fcbe4-ca2f-44a7-965b-8e07e6b51efc",
+      "name": "Descrever print (OpenAI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3900,
+        360
+      ],
+      "credentials": {
+        "openAiApi": {
+          "name": "Espontone | OpenAI"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:visao}}\n\n// A resposta da visão substituiu o item (o base64 já saiu): só path e a descrição validada seguem.\nconst path = $('Preparar visão').first().json.path;\nlet d = null;\ntry { d = JSON.parse($input.first().json.choices[0].message.content); } catch (e) { d = null; }\nif (!d || typeof d !== 'object' || Array.isArray(d)) return [{ json: { ok: false, motivo: 'falha' } }];\nreturn [{ json: { ok: true, path, descricao: validarVisao(d) } }];"
+      },
+      "id": "bf16bc12-25df-4e34-8e91-302595f4e1af",
+      "name": "Validar descrição",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4160,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "63e00644-618c-47e8-98b6-5170278fd1e1",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fb793472-309a-4df6-95e0-851b5c69aa6c",
+      "name": "Descrição ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4420,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_registrar_comprovacao($1, $2, $3::jsonb)",
+        "options": {
+          "queryReplacement": "={{ [$('Um print por vez').first().json.telefone_e164, $json.path, JSON.stringify($json.descricao)] }}"
+        }
+      },
+      "id": "70f0fa25-4556-4063-9cc3-0ff591102268",
+      "name": "Registrar comprovação",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        4680,
+        360
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:visao}}\n\nconst print = $('Um print por vez').first().json;\nreturn [{ json: { telefone_e164: print.telefone_e164, texto: textoResposta(chaveResposta($input.first().json)) } }];"
+      },
+      "id": "e5873e4a-b912-4663-acc6-a8055e6a2494",
+      "name": "Escolher texto da resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4940,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://waba-v2.360dialog.io/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: String($json.telefone_e164).replace(/^\\+/, ''), type: 'text', text: { body: $json.texto } }) }}",
+        "options": {}
+      },
+      "id": "8d7a314a-9ecd-41e1-b281-ac4f749d73a8",
+      "name": "Enviar resposta ao corretor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5200,
+        620
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 1. Baixar a imagem\nUm print por vez. Confere mime (JPG, PNG, WebP) e tamanho (até 5 MB) e baixa pela 360dialog.",
+        "width": 1400,
+        "height": 160,
+        "color": 4
+      },
+      "id": "3326cf7f-ad67-46d7-a412-a5f58b988600",
+      "name": "Nota 1 - baixar",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Guardar no Supabase\nSha256 dos bytes, assinatura pelo banco e envio para a Edge Function. O binário morre aqui: depois do upload só segue json.",
+        "width": 1950,
+        "height": 160,
+        "color": 5
+      },
+      "id": "bdb7ce23-4365-4190-90fa-887829a5ba3c",
+      "name": "Nota 2 - guardar",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Descrever e registrar\nA visão só descreve; o banco decide válido, duvidoso ou inválido. Qualquer falha cai no texto de resposta ao corretor.",
+        "width": 1400,
+        "height": 160,
+        "color": 6
+      },
+      "id": "ce56c102-b7b4-4543-8272-9349268b538d",
+      "name": "Nota 3 - registrar",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Receber print do fluxo 01": {
+      "main": [
+        [
+          {
+            "node": "Um print por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Um print por vez": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Buscar dados da mídia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar dados da mídia": {
+      "main": [
+        [
+          {
+            "node": "Conferir mídia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir mídia": {
+      "main": [
+        [
+          {
+            "node": "Mídia aceita?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mídia aceita?": {
+      "main": [
+        [
+          {
+            "node": "Baixar imagem",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escolher texto da resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar imagem": {
+      "main": [
+        [
+          {
+            "node": "Calcular hash da imagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular hash da imagem": {
+      "main": [
+        [
+          {
+            "node": "Imagem pronta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Imagem pronta?": {
+      "main": [
+        [
+          {
+            "node": "Assinar upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escolher texto da resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar upload": {
+      "main": [
+        [
+          {
+            "node": "Preparar upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar upload": {
+      "main": [
+        [
+          {
+            "node": "Assinatura ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinatura ok?": {
+      "main": [
+        [
+          {
+            "node": "Enviar imagem ao Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escolher texto da resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar imagem ao Supabase": {
+      "main": [
+        [
+          {
+            "node": "Conferir upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir upload": {
+      "main": [
+        [
+          {
+            "node": "Upload ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload ok?": {
+      "main": [
+        [
+          {
+            "node": "Preparar visão",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escolher texto da resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar visão": {
+      "main": [
+        [
+          {
+            "node": "Descrever print (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descrever print (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Validar descrição",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar descrição": {
+      "main": [
+        [
+          {
+            "node": "Descrição ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descrição ok?": {
+      "main": [
+        [
+          {
+            "node": "Registrar comprovação",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escolher texto da resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar comprovação": {
+      "main": [
+        [
+          {
+            "node": "Escolher texto da resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escolher texto da resposta": {
+      "main": [
+        [
+          {
+            "node": "Enviar resposta ao corretor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar resposta ao corretor": {
+      "main": [
+        [
+          {
+            "node": "Um print por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
