@@ -4,7 +4,7 @@
     {
       "parameters": {
         "formTitle": "Base de conhecimento da IA",
-        "formDescription": "Cole um documento para a IA usar nas conversas com os leads. Não coloque preço, telefone nem e-mail. Documento com o mesmo título substitui o anterior. Texto de até 60.000 caracteres.",
+        "formDescription": "Cole um documento para a IA usar nas conversas com os leads. Não coloque preço, telefone nem e-mail. Números com 8 ou mais dígitos seguidos, mesmo separados por espaço, ponto ou hífen (CEP, CNPJ, número de processo, data no formato 2026-12-12), são recusados: escreva as datas como 12/12/2026. Documento com o mesmo título substitui o anterior. Texto de até 60.000 caracteres.",
         "formFields": {
           "values": [
             {
@@ -44,19 +44,19 @@
             }
           ]
         },
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "authentication": "basicAuth",
         "options": {}
       },
-      "id": "823f6411-cce7-4e81-a870-eed6ce5a0a90",
+      "id": "e9a4b87f-1272-4c5a-bdc7-85a08006fa78",
       "name": "Formulário da base",
       "type": "n8n-nodes-base.formTrigger",
-      "typeVersion": 2.2,
+      "typeVersion": 2.1,
       "position": [
         0,
         300
       ],
-      "webhookId": "e91cd38d-61c3-4b18-8abf-6b71f745b282",
+      "webhookId": "1e69e477-2d5b-4ad9-9749-74485710cc71",
       "credentials": {
         "httpBasicAuth": {
           "name": "Espontone | Formulário base"
@@ -67,7 +67,7 @@
       "parameters": {
         "jsCode": "// Fluxo 05 Base de conhecimento: conferência do formulário, corte do texto em trechos e montagem do que vai ao banco.\nconst LIMITE_TEXTO = 60000; // caracteres do texto colado: acima disso o documento tem de ser dividido (cabe numa chamada de embeddings)\nconst TRECHO_MAX = 2000; // alvo de cada trecho (≈500 tokens); com o teto de 2400 de folga\nconst UNIDADE_MAX = 900; // parágrafo maior que isso é quebrado: sobreposição (900) + 1 unidade (900) cabe sempre em TRECHO_MAX\nconst DIMENSAO = 1536;\nconst MSG_PRECO = 'A base não aceita preço nem telefone.';\nconst MSG_EMAIL = 'A base não aceita e-mail.';\nconst MSG_NOME = 'A base não aceita o nome do empreendimento que a IA não pode citar.';\nconst MSG_FALHA = 'Não consegui processar o documento agora. Tente de novo em instantes.';\n// Mesma máscara do banco (atend_mascarar): 8+ dígitos com espaço, ponto, parêntese ou hífen entre eles, e e-mail.\nconst RE_TELEFONE = /\\+?\\(?[0-9]([\\s.()-]*[0-9]){7,}/;\nconst RE_EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/;\nconst RE_NOME = /landscape/i;\nconst CAMPOS_TEXTO = ['titulo', 'fonte', 'responsavel', 'usar_quando', 'nao_usar_para', 'texto'];\n\nfunction texto(v) {\n  return typeof v === 'string' ? v.trim() : '';\n}\n\n// Quebra um parágrafo grande em pedaços de até UNIDADE_MAX, preferindo fim de frase e depois espaço.\nfunction partir(p) {\n  if (p.length <= UNIDADE_MAX) return [p];\n  const pedacos = [];\n  let resto = p;\n  while (resto.length > UNIDADE_MAX) {\n    const janela = resto.slice(0, UNIDADE_MAX);\n    let corte = Math.max(janela.lastIndexOf('. '), janela.lastIndexOf('! '), janela.lastIndexOf('? '));\n    corte = corte > UNIDADE_MAX / 3 ? corte + 1 : janela.lastIndexOf(' ');\n    if (corte <= 0) corte = UNIDADE_MAX;\n    pedacos.push(resto.slice(0, corte).trim());\n    resto = resto.slice(corte).trim();\n  }\n  if (resto) pedacos.push(resto);\n  return pedacos.filter(Boolean);\n}\n\n// Trechos de até ~2000 caracteres, quebrando em parágrafo, com 1 parágrafo de sobreposição entre vizinhos. tokens = ceil(chars/4).\nfunction cortar(t) {\n  if (typeof t !== 'string') return [];\n  const unidades = t.replace(/\\r\\n?/g, '\\n').split(/\\n[ \\t]*\\n/).map((p) => p.trim()).filter(Boolean).flatMap(partir);\n  const trechos = [];\n  let i = 0;\n  let sobra = null;\n  while (i < unidades.length) {\n    const atual = sobra === null ? [] : [sobra];\n    let tamanho = atual.length ? atual[0].length : 0;\n    const antes = i;\n    while (i < unidades.length && (atual.length === 0 || tamanho + 2 + unidades[i].length <= TRECHO_MAX)) {\n      tamanho += (atual.length ? 2 : 0) + unidades[i].length;\n      atual.push(unidades[i]);\n      i++;\n    }\n    if (i === antes) break; // impossível com UNIDADE_MAX, mas nunca trava\n    const conteudo = atual.join('\\n\\n');\n    trechos.push({ ordem: trechos.length, conteudo, tokens: Math.ceil(conteudo.length / 4) });\n    sobra = atual[atual.length - 1];\n  }\n  return trechos;\n}\n\nfunction dataValida(s) {\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return false;\n  const d = new Date(`${s}T00:00:00Z`);\n  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;\n}\n\n// campos: {titulo, fonte, responsavel, valido_ate, usar_quando, nao_usar_para, texto}; hoje: 'AAAA-MM-DD' (de São Paulo).\n// Roda antes de qualquer chamada externa. Devolve {ok:true, doc, texto} ou {ok:false, mensagem}.\nfunction conferir(campos, hoje) {\n  const c = campos && typeof campos === 'object' ? campos : {};\n  const v = {};\n  for (const k of [...CAMPOS_TEXTO, 'valido_ate']) v[k] = texto(c[k]);\n  for (const k of CAMPOS_TEXTO) {\n    if (v[k].includes('R$') || RE_TELEFONE.test(v[k])) return { ok: false, mensagem: MSG_PRECO };\n  }\n  for (const k of CAMPOS_TEXTO) {\n    if (RE_EMAIL.test(v[k])) return { ok: false, mensagem: MSG_EMAIL };\n  }\n  for (const k of CAMPOS_TEXTO) {\n    if (RE_NOME.test(v[k])) return { ok: false, mensagem: MSG_NOME };\n  }\n  if (!v.titulo || !v.fonte || !v.responsavel || !v.valido_ate || !v.texto) {\n    return { ok: false, mensagem: 'Preencha título, fonte, responsável, válido até e o texto.' };\n  }\n  if (!dataValida(v.valido_ate) || v.valido_ate < hoje) {\n    return { ok: false, mensagem: 'Informe uma data de validade de hoje em diante (dia, mês e ano completos).' };\n  }\n  if (v.texto.length > LIMITE_TEXTO) {\n    return { ok: false, mensagem: `O texto passou de 60.000 caracteres. Divida o documento em partes menores, com um título para cada parte, e envie uma de cada vez.` };\n  }\n  return {\n    ok: true,\n    doc: { titulo: v.titulo, fonte: v.fonte, responsavel: v.responsavel, valido_ate: v.valido_ate, usar_quando: v.usar_quando || null, nao_usar_para: v.nao_usar_para || null },\n    texto: v.texto,\n  };\n}\n\nfunction embeddingValido(e) {\n  return Array.isArray(e) && e.length === DIMENSAO && e.every((x) => typeof x === 'number' && Number.isFinite(x));\n}\n\n// resposta: corpo da OpenAI (/v1/embeddings). Exige exatamente um embedding de 1536 números por trecho, na ordem; senão nada é salvo.\nfunction montarSalvamento(doc, trechos, resposta) {\n  const falha = { ok: false, mensagem: MSG_FALHA };\n  const lista = resposta && typeof resposta === 'object' ? resposta.data : null;\n  if (!Array.isArray(trechos) || trechos.length === 0 || !Array.isArray(lista) || lista.length !== trechos.length) return falha;\n  if (!lista.every((x) => x && typeof x === 'object')) return falha;\n  let ordenada = lista;\n  if (lista.every((x) => Number.isInteger(x.index))) {\n    ordenada = [...lista].sort((a, b) => a.index - b.index);\n    if (!ordenada.every((x, i) => x.index === i)) return falha;\n  }\n  if (!ordenada.every((x) => embeddingValido(x.embedding))) return falha;\n  return {\n    ok: true,\n    p_doc: doc,\n    p_trechos: trechos.map((t, i) => ({ ordem: t.ordem, conteudo: t.conteudo, embedding: ordenada[i].embedding, tokens: t.tokens })),\n  };\n}\n\n// Recusas (preço, telefone, e-mail, nome proibido, campo vazio, data, tamanho) vêm antes de qualquer chamada externa.\nconst j = $input.first().json;\nconst campos = { titulo: j['Título'], fonte: j['Fonte'], responsavel: j['Responsável'], valido_ate: j['Válido até'], usar_quando: j['Usar quando'], nao_usar_para: j['Não usar para'], texto: j['Texto'] };\nconst hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });\nconst r = conferir(campos, hoje);\nif (!r.ok) return [{ json: { ok: false, mensagem: r.mensagem } }];\nconst trechos = cortar(r.texto);\nif (!trechos.length) return [{ json: { ok: false, mensagem: 'Preencha título, fonte, responsável, válido até e o texto.' } }];\nreturn [{ json: { ok: true, doc: r.doc, trechos } }];"
       },
-      "id": "df8a2b4d-c024-4c0a-8f89-b96f15e8819c",
+      "id": "11d55514-2c29-407f-a0ea-06475fc53dcd",
       "name": "Conferir e cortar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -87,7 +87,7 @@
           },
           "conditions": [
             {
-              "id": "c27a2757-3959-4adb-af65-245c0e63d6a1",
+              "id": "68eb1d29-a261-4011-9edd-d7bb5d5ce119",
               "leftValue": "={{ $json.ok === true }}",
               "rightValue": "",
               "operator": {
@@ -101,7 +101,7 @@
         },
         "options": {}
       },
-      "id": "8fda3523-3f88-47d6-9870-470f9e1f16a3",
+      "id": "636606ac-c46a-4f59-9df0-fa9ac14486d4",
       "name": "Documento aceito?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -123,7 +123,7 @@
           "timeout": 60000
         }
       },
-      "id": "1df3e74e-daa1-4cee-a676-14ca21bbab3e",
+      "id": "dad6e3f2-f312-44f3-af89-4d945f05589d",
       "name": "Gerar embeddings (OpenAI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -145,7 +145,7 @@
       "parameters": {
         "jsCode": "// Fluxo 05 Base de conhecimento: conferência do formulário, corte do texto em trechos e montagem do que vai ao banco.\nconst LIMITE_TEXTO = 60000; // caracteres do texto colado: acima disso o documento tem de ser dividido (cabe numa chamada de embeddings)\nconst TRECHO_MAX = 2000; // alvo de cada trecho (≈500 tokens); com o teto de 2400 de folga\nconst UNIDADE_MAX = 900; // parágrafo maior que isso é quebrado: sobreposição (900) + 1 unidade (900) cabe sempre em TRECHO_MAX\nconst DIMENSAO = 1536;\nconst MSG_PRECO = 'A base não aceita preço nem telefone.';\nconst MSG_EMAIL = 'A base não aceita e-mail.';\nconst MSG_NOME = 'A base não aceita o nome do empreendimento que a IA não pode citar.';\nconst MSG_FALHA = 'Não consegui processar o documento agora. Tente de novo em instantes.';\n// Mesma máscara do banco (atend_mascarar): 8+ dígitos com espaço, ponto, parêntese ou hífen entre eles, e e-mail.\nconst RE_TELEFONE = /\\+?\\(?[0-9]([\\s.()-]*[0-9]){7,}/;\nconst RE_EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/;\nconst RE_NOME = /landscape/i;\nconst CAMPOS_TEXTO = ['titulo', 'fonte', 'responsavel', 'usar_quando', 'nao_usar_para', 'texto'];\n\nfunction texto(v) {\n  return typeof v === 'string' ? v.trim() : '';\n}\n\n// Quebra um parágrafo grande em pedaços de até UNIDADE_MAX, preferindo fim de frase e depois espaço.\nfunction partir(p) {\n  if (p.length <= UNIDADE_MAX) return [p];\n  const pedacos = [];\n  let resto = p;\n  while (resto.length > UNIDADE_MAX) {\n    const janela = resto.slice(0, UNIDADE_MAX);\n    let corte = Math.max(janela.lastIndexOf('. '), janela.lastIndexOf('! '), janela.lastIndexOf('? '));\n    corte = corte > UNIDADE_MAX / 3 ? corte + 1 : janela.lastIndexOf(' ');\n    if (corte <= 0) corte = UNIDADE_MAX;\n    pedacos.push(resto.slice(0, corte).trim());\n    resto = resto.slice(corte).trim();\n  }\n  if (resto) pedacos.push(resto);\n  return pedacos.filter(Boolean);\n}\n\n// Trechos de até ~2000 caracteres, quebrando em parágrafo, com 1 parágrafo de sobreposição entre vizinhos. tokens = ceil(chars/4).\nfunction cortar(t) {\n  if (typeof t !== 'string') return [];\n  const unidades = t.replace(/\\r\\n?/g, '\\n').split(/\\n[ \\t]*\\n/).map((p) => p.trim()).filter(Boolean).flatMap(partir);\n  const trechos = [];\n  let i = 0;\n  let sobra = null;\n  while (i < unidades.length) {\n    const atual = sobra === null ? [] : [sobra];\n    let tamanho = atual.length ? atual[0].length : 0;\n    const antes = i;\n    while (i < unidades.length && (atual.length === 0 || tamanho + 2 + unidades[i].length <= TRECHO_MAX)) {\n      tamanho += (atual.length ? 2 : 0) + unidades[i].length;\n      atual.push(unidades[i]);\n      i++;\n    }\n    if (i === antes) break; // impossível com UNIDADE_MAX, mas nunca trava\n    const conteudo = atual.join('\\n\\n');\n    trechos.push({ ordem: trechos.length, conteudo, tokens: Math.ceil(conteudo.length / 4) });\n    sobra = atual[atual.length - 1];\n  }\n  return trechos;\n}\n\nfunction dataValida(s) {\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return false;\n  const d = new Date(`${s}T00:00:00Z`);\n  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;\n}\n\n// campos: {titulo, fonte, responsavel, valido_ate, usar_quando, nao_usar_para, texto}; hoje: 'AAAA-MM-DD' (de São Paulo).\n// Roda antes de qualquer chamada externa. Devolve {ok:true, doc, texto} ou {ok:false, mensagem}.\nfunction conferir(campos, hoje) {\n  const c = campos && typeof campos === 'object' ? campos : {};\n  const v = {};\n  for (const k of [...CAMPOS_TEXTO, 'valido_ate']) v[k] = texto(c[k]);\n  for (const k of CAMPOS_TEXTO) {\n    if (v[k].includes('R$') || RE_TELEFONE.test(v[k])) return { ok: false, mensagem: MSG_PRECO };\n  }\n  for (const k of CAMPOS_TEXTO) {\n    if (RE_EMAIL.test(v[k])) return { ok: false, mensagem: MSG_EMAIL };\n  }\n  for (const k of CAMPOS_TEXTO) {\n    if (RE_NOME.test(v[k])) return { ok: false, mensagem: MSG_NOME };\n  }\n  if (!v.titulo || !v.fonte || !v.responsavel || !v.valido_ate || !v.texto) {\n    return { ok: false, mensagem: 'Preencha título, fonte, responsável, válido até e o texto.' };\n  }\n  if (!dataValida(v.valido_ate) || v.valido_ate < hoje) {\n    return { ok: false, mensagem: 'Informe uma data de validade de hoje em diante (dia, mês e ano completos).' };\n  }\n  if (v.texto.length > LIMITE_TEXTO) {\n    return { ok: false, mensagem: `O texto passou de 60.000 caracteres. Divida o documento em partes menores, com um título para cada parte, e envie uma de cada vez.` };\n  }\n  return {\n    ok: true,\n    doc: { titulo: v.titulo, fonte: v.fonte, responsavel: v.responsavel, valido_ate: v.valido_ate, usar_quando: v.usar_quando || null, nao_usar_para: v.nao_usar_para || null },\n    texto: v.texto,\n  };\n}\n\nfunction embeddingValido(e) {\n  return Array.isArray(e) && e.length === DIMENSAO && e.every((x) => typeof x === 'number' && Number.isFinite(x));\n}\n\n// resposta: corpo da OpenAI (/v1/embeddings). Exige exatamente um embedding de 1536 números por trecho, na ordem; senão nada é salvo.\nfunction montarSalvamento(doc, trechos, resposta) {\n  const falha = { ok: false, mensagem: MSG_FALHA };\n  const lista = resposta && typeof resposta === 'object' ? resposta.data : null;\n  if (!Array.isArray(trechos) || trechos.length === 0 || !Array.isArray(lista) || lista.length !== trechos.length) return falha;\n  if (!lista.every((x) => x && typeof x === 'object')) return falha;\n  let ordenada = lista;\n  if (lista.every((x) => Number.isInteger(x.index))) {\n    ordenada = [...lista].sort((a, b) => a.index - b.index);\n    if (!ordenada.every((x, i) => x.index === i)) return falha;\n  }\n  if (!ordenada.every((x) => embeddingValido(x.embedding))) return falha;\n  return {\n    ok: true,\n    p_doc: doc,\n    p_trechos: trechos.map((t, i) => ({ ordem: t.ordem, conteudo: t.conteudo, embedding: ordenada[i].embedding, tokens: t.tokens })),\n  };\n}\n\n// Um embedding de 1536 números por trecho, na ordem; qualquer desvio (inclusive erro da OpenAI) e nada é salvo.\nconst antes = $('Conferir e cortar').first().json;\nreturn [{ json: montarSalvamento(antes.doc, antes.trechos, $input.first().json) }];"
       },
-      "id": "a683c5d9-721c-489c-b5cb-f0dcdcd812ae",
+      "id": "5678522c-e1dc-425c-902d-a4a02d925309",
       "name": "Juntar embeddings",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -165,7 +165,7 @@
           },
           "conditions": [
             {
-              "id": "fbb2ab03-5dc0-44b9-be65-1a1e610b445e",
+              "id": "895dcb80-d2d9-4796-ab50-233d6eb0fd27",
               "leftValue": "={{ $json.ok === true }}",
               "rightValue": "",
               "operator": {
@@ -179,7 +179,7 @@
         },
         "options": {}
       },
-      "id": "812afc8c-5616-40ee-98ce-e64c760c8947",
+      "id": "20b72c82-39c7-441d-a7b6-527147efa860",
       "name": "Embeddings ok?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -196,7 +196,7 @@
           "queryReplacement": "={{ [JSON.stringify($json.p_doc), JSON.stringify($json.p_trechos)] }}"
         }
       },
-      "id": "86c0a32b-293c-4b4c-a186-a028f34cca02",
+      "id": "9bd3c174-6f16-42d7-a3dd-7bd80a0fdb9a",
       "name": "Salvar documento",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
@@ -216,7 +216,7 @@
       "parameters": {
         "jsCode": "// Resposta final do formulário. Falha do banco: mensagem fixa (o erro pode citar o conteúdo do documento).\nconst id = $input.first().json.atend_conhecimento_salvar;\nif (typeof id !== 'string' || !id) return [{ json: { formSubmittedText: 'Não consegui processar o documento agora. Tente de novo em instantes.' } }];\nconst n = $('Juntar embeddings').first().json.p_trechos.length;\nreturn [{ json: { formSubmittedText: n === 1 ? 'Documento salvo com 1 trecho.' : 'Documento salvo com ' + n + ' trechos.' } }];"
       },
-      "id": "193675ed-fef0-475a-beda-00882624c024",
+      "id": "0a6e4f6c-6525-4353-9db7-71a1bcef7b28",
       "name": "Conferir salvamento",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -229,13 +229,28 @@
       "parameters": {
         "jsCode": "// Recusa ou falha dos embeddings: a mensagem vira a resposta do formulário.\nreturn [{ json: { formSubmittedText: String($input.first().json.mensagem) } }];"
       },
-      "id": "8a5e1dc8-7b5c-46b2-ac39-cc1e53a68cf5",
+      "id": "133d4040-e87d-4683-8b9d-d1455d7d800b",
       "name": "Mostrar mensagem",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         1300,
         460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ formSubmittedText: $json.formSubmittedText }) }}",
+        "options": {}
+      },
+      "id": "08b99f9b-9c78-452a-b470-7b952ebb2cfd",
+      "name": "Responder formulário",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2080,
+        300
       ]
     }
   ],
@@ -325,6 +340,28 @@
         [
           {
             "node": "Conferir salvamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir salvamento": {
+      "main": [
+        [
+          {
+            "node": "Responder formulário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mostrar mensagem": {
+      "main": [
+        [
+          {
+            "node": "Responder formulário",
             "type": "main",
             "index": 0
           }

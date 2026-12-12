@@ -197,8 +197,11 @@ test('05: Form Trigger com autenticação básica e a credencial do formulário'
   const f = ft[0];
   assert.equal(f.parameters.authentication, 'basicAuth');
   assert.deepEqual(f.credentials, { httpBasicAuth: { name: 'Espontone | Formulário base' } });
-  assert.ok(f.typeVersion <= 2.6);
-  assert.equal(f.parameters.responseMode, 'lastNode');
+  assert.ok(f.typeVersion <= 2.1, 'responseNode só existe até a 2.1');
+  assert.equal(f.parameters.responseMode, 'responseNode');
+  assert.match(f.parameters.formDescription, /8 ou mais dígitos/);
+  assert.match(f.parameters.formDescription, /12\/12\/2026/);
+  assert.match(f.parameters.formDescription, /2026-12-12/);
   assert.ok(f.webhookId);
   const campos = f.parameters.formFields.values;
   assert.deepEqual(campos.map((c) => c.fieldLabel), ['Título', 'Fonte', 'Responsável', 'Válido até', 'Usar quando', 'Não usar para', 'Texto']);
@@ -257,9 +260,23 @@ test('05: salvar só pelo atend_conhecimento_salvar, com doc e trechos como json
   assert.deepEqual(dests(base, 'Embeddings ok?', 1), ['Mostrar mensagem']);
 });
 
-test('05: sem nó terminal fora dos dois que respondem ao formulário', () => {
-  const sem = nos(base).filter((n) => n.type !== 'n8n-nodes-base.stickyNote' && todos(base, n.name).length === 0).map((n) => n.name).sort();
-  assert.deepEqual(sem, ['Conferir salvamento', 'Mostrar mensagem']);
+test('05: todo ramo termina no único Respond to Webhook, que monta formSubmittedText', () => {
+  const r = nos(base).filter((n) => n.type === 'n8n-nodes-base.respondToWebhook');
+  assert.equal(r.length, 1);
+  assert.ok(r[0].typeVersion <= 1.5);
+  assert.equal(r[0].parameters.respondWith, 'json');
+  assert.equal(r[0].parameters.responseBody, '={{ JSON.stringify({ formSubmittedText: $json.formSubmittedText }) }}');
+  const sem = nos(base).filter((n) => todos(base, n.name).length === 0).map((n) => n.name);
+  assert.deepEqual(sem, [r[0].name], 'o Respond é o único nó sem saída');
+  assert.deepEqual(dests(base, 'Conferir salvamento', 0), [r[0].name]);
+  assert.deepEqual(dests(base, 'Mostrar mensagem', 0), [r[0].name]);
+  // nenhum caminho do gatilho termina sem passar pelo Respond
+  const trig = nos(base).find((n) => n.type === 'n8n-nodes-base.formTrigger').name;
+  const termina = (a, visto = new Set()) => {
+    const d = todos(base, a);
+    return d.length === 0 ? [a] : d.flatMap((x) => (visto.has(x) ? [] : termina(x, new Set([...visto, a]))));
+  };
+  assert.deepEqual([...new Set(termina(trig))], [r[0].name]);
 });
 
 // execução do código dos nós

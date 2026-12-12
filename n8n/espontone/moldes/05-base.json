@@ -4,7 +4,7 @@
     {
       "parameters": {
         "formTitle": "Base de conhecimento da IA",
-        "formDescription": "Cole um documento para a IA usar nas conversas com os leads. Não coloque preço, telefone nem e-mail. Documento com o mesmo título substitui o anterior. Texto de até 60.000 caracteres.",
+        "formDescription": "Cole um documento para a IA usar nas conversas com os leads. Não coloque preço, telefone nem e-mail. Números com 8 ou mais dígitos seguidos, mesmo separados por espaço, ponto ou hífen (CEP, CNPJ, número de processo, data no formato 2026-12-12), são recusados: escreva as datas como 12/12/2026. Documento com o mesmo título substitui o anterior. Texto de até 60.000 caracteres.",
         "formFields": {
           "values": [
             {
@@ -44,19 +44,19 @@
             }
           ]
         },
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "authentication": "basicAuth",
         "options": {}
       },
-      "id": "823f6411-cce7-4e81-a870-eed6ce5a0a90",
+      "id": "e9a4b87f-1272-4c5a-bdc7-85a08006fa78",
       "name": "Formulário da base",
       "type": "n8n-nodes-base.formTrigger",
-      "typeVersion": 2.2,
+      "typeVersion": 2.1,
       "position": [
         0,
         300
       ],
-      "webhookId": "e91cd38d-61c3-4b18-8abf-6b71f745b282",
+      "webhookId": "1e69e477-2d5b-4ad9-9749-74485710cc71",
       "credentials": {
         "httpBasicAuth": {
           "name": "Espontone | Formulário base"
@@ -67,7 +67,7 @@
       "parameters": {
         "jsCode": "{{lib:trechos}}\n\n// Recusas (preço, telefone, e-mail, nome proibido, campo vazio, data, tamanho) vêm antes de qualquer chamada externa.\nconst j = $input.first().json;\nconst campos = { titulo: j['Título'], fonte: j['Fonte'], responsavel: j['Responsável'], valido_ate: j['Válido até'], usar_quando: j['Usar quando'], nao_usar_para: j['Não usar para'], texto: j['Texto'] };\nconst hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });\nconst r = conferir(campos, hoje);\nif (!r.ok) return [{ json: { ok: false, mensagem: r.mensagem } }];\nconst trechos = cortar(r.texto);\nif (!trechos.length) return [{ json: { ok: false, mensagem: 'Preencha título, fonte, responsável, válido até e o texto.' } }];\nreturn [{ json: { ok: true, doc: r.doc, trechos } }];"
       },
-      "id": "df8a2b4d-c024-4c0a-8f89-b96f15e8819c",
+      "id": "11d55514-2c29-407f-a0ea-06475fc53dcd",
       "name": "Conferir e cortar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -87,7 +87,7 @@
           },
           "conditions": [
             {
-              "id": "c27a2757-3959-4adb-af65-245c0e63d6a1",
+              "id": "68eb1d29-a261-4011-9edd-d7bb5d5ce119",
               "leftValue": "={{ $json.ok === true }}",
               "rightValue": "",
               "operator": {
@@ -101,7 +101,7 @@
         },
         "options": {}
       },
-      "id": "8fda3523-3f88-47d6-9870-470f9e1f16a3",
+      "id": "636606ac-c46a-4f59-9df0-fa9ac14486d4",
       "name": "Documento aceito?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -123,7 +123,7 @@
           "timeout": 60000
         }
       },
-      "id": "1df3e74e-daa1-4cee-a676-14ca21bbab3e",
+      "id": "dad6e3f2-f312-44f3-af89-4d945f05589d",
       "name": "Gerar embeddings (OpenAI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -145,7 +145,7 @@
       "parameters": {
         "jsCode": "{{lib:trechos}}\n\n// Um embedding de 1536 números por trecho, na ordem; qualquer desvio (inclusive erro da OpenAI) e nada é salvo.\nconst antes = $('Conferir e cortar').first().json;\nreturn [{ json: montarSalvamento(antes.doc, antes.trechos, $input.first().json) }];"
       },
-      "id": "a683c5d9-721c-489c-b5cb-f0dcdcd812ae",
+      "id": "5678522c-e1dc-425c-902d-a4a02d925309",
       "name": "Juntar embeddings",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -165,7 +165,7 @@
           },
           "conditions": [
             {
-              "id": "fbb2ab03-5dc0-44b9-be65-1a1e610b445e",
+              "id": "895dcb80-d2d9-4796-ab50-233d6eb0fd27",
               "leftValue": "={{ $json.ok === true }}",
               "rightValue": "",
               "operator": {
@@ -179,7 +179,7 @@
         },
         "options": {}
       },
-      "id": "812afc8c-5616-40ee-98ce-e64c760c8947",
+      "id": "20b72c82-39c7-441d-a7b6-527147efa860",
       "name": "Embeddings ok?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -196,7 +196,7 @@
           "queryReplacement": "={{ [JSON.stringify($json.p_doc), JSON.stringify($json.p_trechos)] }}"
         }
       },
-      "id": "86c0a32b-293c-4b4c-a186-a028f34cca02",
+      "id": "9bd3c174-6f16-42d7-a3dd-7bd80a0fdb9a",
       "name": "Salvar documento",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
@@ -216,7 +216,7 @@
       "parameters": {
         "jsCode": "// Resposta final do formulário. Falha do banco: mensagem fixa (o erro pode citar o conteúdo do documento).\nconst id = $input.first().json.atend_conhecimento_salvar;\nif (typeof id !== 'string' || !id) return [{ json: { formSubmittedText: 'Não consegui processar o documento agora. Tente de novo em instantes.' } }];\nconst n = $('Juntar embeddings').first().json.p_trechos.length;\nreturn [{ json: { formSubmittedText: n === 1 ? 'Documento salvo com 1 trecho.' : 'Documento salvo com ' + n + ' trechos.' } }];"
       },
-      "id": "193675ed-fef0-475a-beda-00882624c024",
+      "id": "0a6e4f6c-6525-4353-9db7-71a1bcef7b28",
       "name": "Conferir salvamento",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -229,13 +229,28 @@
       "parameters": {
         "jsCode": "// Recusa ou falha dos embeddings: a mensagem vira a resposta do formulário.\nreturn [{ json: { formSubmittedText: String($input.first().json.mensagem) } }];"
       },
-      "id": "8a5e1dc8-7b5c-46b2-ac39-cc1e53a68cf5",
+      "id": "133d4040-e87d-4683-8b9d-d1455d7d800b",
       "name": "Mostrar mensagem",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         1300,
         460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ formSubmittedText: $json.formSubmittedText }) }}",
+        "options": {}
+      },
+      "id": "08b99f9b-9c78-452a-b470-7b952ebb2cfd",
+      "name": "Responder formulário",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2080,
+        300
       ]
     }
   ],
@@ -325,6 +340,28 @@
         [
           {
             "node": "Conferir salvamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir salvamento": {
+      "main": [
+        [
+          {
+            "node": "Responder formulário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mostrar mensagem": {
+      "main": [
+        [
+          {
+            "node": "Responder formulário",
             "type": "main",
             "index": 0
           }
