@@ -148,7 +148,7 @@ test('Code de convite: aceito traz entrega e prazo; nao_e_seu não responde', ()
 test('Decidir rota usa o módulo rotear injetado', () => {
   const n = por('Decidir rota');
   const msg = { tipo: 'texto', telefone_e164: '+5500000000', texto: 'oi' };
-  const $ = () => ({ itemMatching: () => ({ json: msg }) });
+  const $ = () => ({ all: () => [{ json: msg }] });
   const r = new Function('$input', '$', codigo(n))({ all: () => [{ json: { atend_remetente: { corretor: false } } }] }, $);
   assert.equal(r[0].json.rota, 'lead');
 });
