@@ -29,7 +29,7 @@ As regras ficam em `test/regras.mjs` (funções que devolvem problemas com arqui
 ## Fontes dos nós (código-fonte oficial do n8n, branch master)
 - `n8n-nodes-base.errorTrigger`: typeVersion 1 (`ErrorTrigger.node.ts`, `version: 1`).
 - `n8n-nodes-base.code`: typeVersion 2 (`Code.node.ts`, `version: [1, 2]`, `defaultVersion: 2`).
-- `n8n-nodes-base.postgres`: typeVersion 2.9 (`Postgres.node.ts`, `defaultVersion: 2.9`); operação `executeQuery`, valores por `options.queryReplacement`. Ajustar se o servidor 2.45 não aceitar 2.9.
+- `n8n-nodes-base.postgres`: typeVersion 2.8 (o máximo que o servidor aceita; a `defaultVersion` da fonte é 2.9, que o servidor não conhece); operação `executeQuery`, valores por `options.queryReplacement`.
 Base: github.com/n8n-io/n8n, `packages/nodes-base/nodes/`. Não foi possível conferir página de docs.n8n.io com typeVersion; a fonte do código foi usada.
 
 ## Fluxo 01 Entrada: 360dialog (fontes oficiais)
@@ -39,10 +39,17 @@ Base: github.com/n8n-io/n8n, `packages/nodes-base/nodes/`. Não foi possível co
 - Regra R8: cada nó Code dos moldes recebe no máximo um `{{lib:...}}` (teste `moldes.test.mjs`).
 
 ## Fluxo 02 Conversa
-- A cada 10 s pega até 2 conversas (`atend_conversa_pegar(2)`). Pergunta vazia (figurinha, imagem sem legenda, tipo não suportado): `atend_conversa_soltar` e fim. As outras passam por um laço "Uma conversa por vez" (Loop Over Items, 1 por volta): cada HTTP recebe um item só, então o retry do n8n repete só aquela conversa, e todo caminho (inclusive erro da OpenAI ou da 360dialog, com "continuar em erro") volta ao laço.
+- A cada 10 s pega 1 conversa (`atend_conversa_pegar(1)`; execuções se sobrepõem e o banco trava a posse, então a vazão não cai). Pergunta vazia (figurinha, imagem sem legenda, tipo não suportado): `atend_conversa_soltar` e fim. As outras passam por um laço "Uma conversa por vez" (Loop Over Items, 1 por volta): cada HTTP recebe um item só, então o retry do n8n repete só aquela conversa, e todo caminho (inclusive erro da OpenAI ou da 360dialog, com "continuar em erro") volta ao laço.
 - Dentro do laço os nós leem a conversa da volta com `$('Nó').first()` (o n8n devolve a última execução do nó) e só leem nós que rodaram na mesma volta.
 - Envio em cadeia de nós de item único: "Enviar parte 1" → "Conferir parte 1" → IF (saiu com id e há parte 2) → espera 1 s → digitando (se houver `wa_message_id` do lead) → "Enviar parte 2" → … até 3 partes. Falha ou última parte: "Conferir envio"; registro da saída só depois de `respostaEnviada` (todas as partes com id). Cada envio tem retry próprio, então uma falha não reenvia as partes que já saíram.
-- OpenAI por HTTP Request com a credencial OpenAI do n8n: embeddings `text-embedding-3-small`, conversa e extrator `gpt-4o-mini` (temperatura 0,2; o extrator em JSON mode); timeout de 20 s por chamada. Prompts em `prompts/atendente.md` e `prompts/interesse.md`.
+- OpenAI por HTTP Request com a credencial OpenAI do n8n: embeddings `text-embedding-3-small`, conversa e extrator `gpt-4o-mini` (temperatura 0,2; o extrator em JSON mode); timeout explícito por chamada (ver conta abaixo). Prompts em `prompts/atendente.md` e `prompts/interesse.md`.
+- Prazo da posse (I2): o banco dá 60 s (`resposta_posse_s`) a partir do `pegar`; passou disso, outra execução pega a mesma conversa e o lead recebe duas respostas. Por isso 1 conversa por execução, sem retry na OpenAI (se falhar, a posse vence e o banco reentrega) e timeouts curtos. Pior caso até o "Registrar resposta no banco", com tudo no limite e 3 partes (`conversa-fluxo.test.mjs` refaz a conta a partir do `dist` e exige no máximo 50 s, deixando 10 s para Postgres e Code):
+  - embedding 5 s (1 tentativa) = 5 s
+  - resposta 10 s (1 tentativa) = 10 s
+  - 3 × digitando, 2 s cada (sem retry) = 6 s
+  - 3 × envio, 4 s × 2 tentativas + 0,5 s de espera = 8,5 s cada = 25,5 s
+  - 2 pausas de 1 s entre partes = 2 s
+  - total = **48,5 s**. O extrator (1 retry, 10 s) roda depois do registro e fica fora da conta.
 - Na importação não há nó a apontar além das credenciais.
 
 ## Fluxo 03 Print

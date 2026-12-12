@@ -44,10 +44,10 @@ test('nome, inativo e gatilho a cada 10 segundos', () => {
   assert.deepEqual(s[0].parameters.rule.interval, [{ field: 'seconds', secondsInterval: 10 }]);
 });
 
-test('pegar(2) -> separar -> tem pergunta? -> soltar (falso) / laço de 1 em 1 (verdadeiro)', () => {
+test('pegar(1) -> separar -> tem pergunta? -> soltar (falso) / laço de 1 em 1 (verdadeiro)', () => {
   const [pegar] = chama('atend_conversa_pegar');
   assert.equal(pegar.parameters.query, 'select public.atend_conversa_pegar($1)');
-  assert.match(pegar.parameters.options.queryReplacement, /\[\s*2\s*\]/);
+  assert.match(pegar.parameters.options.queryReplacement, /\[\s*1\s*\]/); // 1 conversa por execução: a posse de 60 s cobre só uma (I2)
   assert.deepEqual(destinos(pegar.name, 0), ['Separar conversas']);
   assert.deepEqual(destinos('Separar conversas', 0), ['Tem pergunta para responder?']);
   const [soltar] = chama('atend_conversa_soltar');
@@ -82,7 +82,7 @@ test('todo caminho do laço volta ao laço (uma conversa com erro não para as o
   }
 });
 
-test('OpenAI por HTTP: credencial, retry 3x/2000 e continua em erro (single item por conversa)', () => {
+test('OpenAI por HTTP: credencial, sem retry no caminho da resposta (o banco reentrega) e continua em erro', () => {
   const urls = { embeddings: 'https://api.openai.com/v1/embeddings', chat: 'https://api.openai.com/v1/chat/completions' };
   const http = nos.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && /api\.openai\.com/.test(n.parameters.url));
   assert.equal(http.length, 3);
@@ -91,12 +91,16 @@ test('OpenAI por HTTP: credencial, retry 3x/2000 e continua em erro (single item
     assert.equal(h.parameters.authentication, 'predefinedCredentialType', h.name);
     assert.equal(h.parameters.nodeCredentialType, 'openAiApi', h.name);
     assert.equal(h.credentials.openAiApi.name, 'Espontone | OpenAI', h.name);
-    assert.equal(h.retryOnFail, true, h.name);
-    assert.equal(h.maxTries, 3, h.name);
-    assert.equal(h.waitBetweenTries, 2000, h.name);
+    if (h.name === 'Extrair interesse (OpenAI)') {
+      // depois do registro da resposta: pode ter 1 retry, fora do caminho que a posse protege
+      assert.equal(h.retryOnFail, true, h.name);
+      assert.equal(h.maxTries, 2, h.name);
+    } else {
+      assert.ok(!h.retryOnFail, `${h.name} sem retry (o prazo da posse manda; o banco reentrega)`);
+    }
     assert.equal(h.onError, 'continueRegularOutput', h.name);
     assert.ok(alcance(LOOP, { idxInicio: 1 }).has(h.name), `${h.name} fica dentro do laço`);
-    assert.equal(h.parameters.options.timeout, 20000, h.name);
+    assert.ok(h.parameters.options.timeout <= 20000 && h.parameters.options.timeout >= 5000, `${h.name} com timeout explícito`);
   }
   assert.match(por('Gerar embedding (OpenAI)').parameters.url, new RegExp(urls.embeddings.replace(/[./]/g, '\\$&')));
   assert.match(por('Gerar embedding (OpenAI)').parameters.jsonBody, /model: 'text-embedding-3-small'/);
@@ -116,7 +120,7 @@ test('OpenAI por HTTP: credencial, retry 3x/2000 e continua em erro (single item
 const ENVIOS = ['Enviar parte 1', 'Enviar parte 2', 'Enviar parte 3'];
 const DIGITANDO = ['Mostrar digitando', 'Mostrar digitando (parte 2)', 'Mostrar digitando (parte 3)'];
 
-test('360dialog: um nó por envio, item único, credencial, retry e continua em erro', () => {
+test('360dialog: um nó por envio, item único, credencial, timeout, retry só nos envios e continua em erro', () => {
   const http = nos.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && /360dialog/.test(n.parameters.url));
   assert.deepEqual(http.map((h) => h.name).sort(), [...ENVIOS, ...DIGITANDO].sort());
   for (const h of http) {
@@ -125,9 +129,14 @@ test('360dialog: um nó por envio, item único, credencial, retry e continua em 
     assert.equal(h.parameters.authentication, 'genericCredentialType');
     assert.equal(h.parameters.genericAuthType, 'httpHeaderAuth');
     assert.equal(h.credentials.httpHeaderAuth.name, 'Espontone | 360dialog');
-    assert.equal(h.retryOnFail, true);
-    assert.equal(h.maxTries, 3);
-    assert.equal(h.waitBetweenTries, 2000);
+    assert.ok(h.parameters.options.timeout > 0, `${h.name} com timeout explícito`);
+    if (ENVIOS.includes(h.name)) {
+      assert.equal(h.retryOnFail, true, h.name);
+      assert.equal(h.maxTries, 2, h.name);
+      assert.equal(h.waitBetweenTries, 500, h.name);
+    } else {
+      assert.ok(!h.retryOnFail, `${h.name}: o indicador de digitando não vale retry`);
+    }
     assert.equal(h.onError, 'continueRegularOutput');
     assert.equal(h.parameters.options.batching, undefined, `${h.name} sem Batching (item único)`);
   }
@@ -419,4 +428,24 @@ test('reclamação: pedir_corretor pede distribuição com pediu_humano mesmo se
   const rb = volta(b, { embedding: { data: [{ embedding: vetor() }] }, trechos: [], chat: chatOk('Desculpe.'),
     envio: okEnvio('w'), extrator: extrOk({ interesse: {}, pedir_corretor: true }) }, runs2);
   assert.equal(rb.interesse.pedir, false, 'já tem corretor: não pede');
+});
+
+// I2: pior caso da posse. O banco dá 60 s (resposta_posse_s) a partir do `pegar`; com 1 conversa por execução,
+// tudo o que vem até o registro da resposta tem de caber nessa janela, mesmo com todo timeout e retry no limite.
+test('pior caso até registrar a resposta (todo timeout e retry no limite) cabe com folga nos 60 s da posse', () => {
+  const [pegar] = chama('atend_conversa_pegar');
+  assert.match(pegar.parameters.options.queryReplacement, /\[\s*1\s*\]/, 'o cálculo vale para 1 conversa por execução');
+  // chamadas em série numa volta com 3 partes, na ordem do fluxo
+  const caminho = ['Gerar embedding (OpenAI)', 'Gerar resposta (OpenAI)', ...DIGITANDO, ...ENVIOS];
+  const http = nos.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && n.name !== 'Extrair interesse (OpenAI)');
+  assert.deepEqual(http.map((h) => h.name).sort(), [...caminho].sort(), 'toda chamada HTTP nova precisa entrar na conta');
+  const pior = (h) => {
+    const tries = h.retryOnFail ? h.maxTries : 1;
+    const espera = h.retryOnFail ? h.waitBetweenTries * (tries - 1) : 0;
+    return h.parameters.options.timeout * tries + espera;
+  };
+  const esperas = nos.filter((n) => n.type === 'n8n-nodes-base.wait').reduce((t, n) => t + n.parameters.amount * 1000, 0);
+  const totalMs = caminho.reduce((t, nome) => t + pior(por(nome)), 0) + esperas;
+  assert.equal(esperas, 2000, 'duas pausas de 1 s entre as partes');
+  assert.ok(totalMs <= 50000, `pior caso ${totalMs} ms (limite 50000 ms, para sobrar 10 s a Postgres/Code do n8n sob os 60 s da posse)`);
 });

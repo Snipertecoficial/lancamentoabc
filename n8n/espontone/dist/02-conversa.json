@@ -26,7 +26,7 @@
         "operation": "executeQuery",
         "query": "select public.atend_conversa_pegar($1)",
         "options": {
-          "queryReplacement": "={{ [2] }}"
+          "queryReplacement": "={{ [1] }}"
         }
       },
       "id": "b717c367-8689-427a-b39f-73131a769099",
@@ -136,7 +136,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-small', input: $json.pergunta }) }}",
         "options": {
-          "timeout": 20000
+          "timeout": 5000
         }
       },
       "id": "f8e2bc48-324a-46cc-9e48-6eec27a40655",
@@ -152,9 +152,6 @@
           "name": "Espontone | OpenAI"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
       "onError": "continueRegularOutput"
     },
     {
@@ -319,7 +316,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.2, max_tokens: 450, messages: $json.mensagens }) }}",
         "options": {
-          "timeout": 20000
+          "timeout": 10000
         }
       },
       "id": "98dbb763-9142-4e8e-ab05-f3fe643cb514",
@@ -335,9 +332,6 @@
           "name": "Espontone | OpenAI"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
       "onError": "continueRegularOutput"
     },
     {
@@ -456,7 +450,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($('Montar envios').first().json.digitando) }}",
-        "options": {}
+        "options": {
+          "timeout": 2000
+        }
       },
       "id": "bf996ed4-7294-4d40-ab86-1deb64a9c19f",
       "name": "Mostrar digitando",
@@ -471,9 +467,6 @@
           "name": "Espontone | 360dialog"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
       "onError": "continueRegularOutput"
     },
     {
@@ -485,7 +478,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($('Montar envios').first().json.textos[0]) }}",
-        "options": {}
+        "options": {
+          "timeout": 4000
+        }
       },
       "id": "bf4feff2-473a-4def-98a8-472e71278477",
       "name": "Enviar parte 1",
@@ -501,8 +496,8 @@
         }
       },
       "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
+      "maxTries": 2,
+      "waitBetweenTries": 500,
       "onError": "continueRegularOutput"
     },
     {
@@ -611,7 +606,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($('Montar envios').first().json.digitando) }}",
-        "options": {}
+        "options": {
+          "timeout": 2000
+        }
       },
       "id": "91f98b12-7134-4fda-9a16-77d67956666b",
       "name": "Mostrar digitando (parte 2)",
@@ -626,9 +623,6 @@
           "name": "Espontone | 360dialog"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
       "onError": "continueRegularOutput"
     },
     {
@@ -640,7 +634,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($('Conferir parte 1').first().json.textos[1]) }}",
-        "options": {}
+        "options": {
+          "timeout": 4000
+        }
       },
       "id": "604b386e-3f8b-464d-9c10-a33423b9ad63",
       "name": "Enviar parte 2",
@@ -656,8 +652,8 @@
         }
       },
       "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
+      "maxTries": 2,
+      "waitBetweenTries": 500,
       "onError": "continueRegularOutput"
     },
     {
@@ -766,7 +762,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($('Montar envios').first().json.digitando) }}",
-        "options": {}
+        "options": {
+          "timeout": 2000
+        }
       },
       "id": "76998c16-78b6-457e-94fe-38022d1e9347",
       "name": "Mostrar digitando (parte 3)",
@@ -781,9 +779,6 @@
           "name": "Espontone | 360dialog"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
       "onError": "continueRegularOutput"
     },
     {
@@ -795,7 +790,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($('Conferir parte 2').first().json.textos[2]) }}",
-        "options": {}
+        "options": {
+          "timeout": 4000
+        }
       },
       "id": "62bddc3d-63db-4038-9b10-dfb745c4994d",
       "name": "Enviar parte 3",
@@ -811,8 +808,8 @@
         }
       },
       "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
+      "maxTries": 2,
+      "waitBetweenTries": 500,
       "onError": "continueRegularOutput"
     },
     {
@@ -950,8 +947,8 @@
         }
       },
       "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
       "onError": "continueRegularOutput"
     },
     {
