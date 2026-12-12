@@ -29,7 +29,7 @@ begin
     jsonb_build_object(
       'fluxo', p_fluxo,
       'no', p_no,
-      'mensagem', public.atend_mascarar(left(p_mensagem, 500)),
+      'mensagem', left(public.atend_mascarar(p_mensagem), 500),
       'passo', coalesce(p_fluxo, '') || ' | ' || coalesce(p_no, '')),
     interval '10 minutes');
 end $$;
