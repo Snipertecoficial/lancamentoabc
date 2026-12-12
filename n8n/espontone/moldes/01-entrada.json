@@ -9,7 +9,7 @@
         "responseMode": "onReceived",
         "options": {}
       },
-      "id": "98468b9f-3360-4f66-8c6b-f3350079c26e",
+      "id": "5fca88fe-a33b-42d3-8ff2-9669a38f7f75",
       "name": "Receber webhook da 360dialog",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -17,7 +17,7 @@
         0,
         400
       ],
-      "webhookId": "4a1563bd-e543-4cf9-9dd2-452ae40aa1e8",
+      "webhookId": "7aac16ae-76ab-4414-8691-ca08a9c777e0",
       "credentials": {
         "httpHeaderAuth": {
           "name": "Espontone | Webhook 360dialog"
@@ -28,7 +28,7 @@
       "parameters": {
         "jsCode": "{{lib:whatsapp}}\n\n// Um webhook pode trazer várias mensagens (e avisos de entrega): cada uma vira um item.\nconst corpo = $input.first().json.body;\nreturn normalizar(corpo).map((m) => ({ json: m, pairedItem: { item: 0 } }));"
       },
-      "id": "b923bf0b-08c7-4dd4-921b-b531f46d3a0b",
+      "id": "d13d5b11-2c6e-457c-ae64-d40120a33305",
       "name": "Separar mensagens",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -45,7 +45,7 @@
           "queryReplacement": "={{ [$json.telefone_e164 ?? ''] }}"
         }
       },
-      "id": "91e520f0-a617-4ba0-936a-7aa8bc4d173f",
+      "id": "a27e4abc-b8ca-452c-92fe-962cc34cbeba",
       "name": "Buscar remetente no banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -62,9 +62,9 @@
     },
     {
       "parameters": {
-        "jsCode": "{{lib:rotear}}\n\nconst saida = [];\n$input.all().forEach((it, i) => {\n  const msg = $('Separar mensagens').itemMatching(i).json;\n  const remetente = it.json.atend_remetente ?? null;\n  saida.push({ json: { ...msg, ...rotear(msg, remetente) }, pairedItem: { item: i } });\n});\nreturn saida;"
+        "jsCode": "{{lib:rotear}}\n\n// Não usa pareamento: o IF de status e o Postgres preservam a ordem, então o item i é a i-ésima mensagem que não é status.\nconst msgs = $('Separar mensagens').all().map((x) => x.json).filter((m) => m.tipo !== 'status');\nconst saida = [];\n$input.all().forEach((it, i) => {\n  const msg = msgs[i];\n  const remetente = it.json.atend_remetente ?? null;\n  saida.push({ json: { ...msg, ...rotear(msg, remetente) }, pairedItem: { item: i } });\n});\nreturn saida;"
       },
-      "id": "f0185b37-ed5c-4632-95dc-2eed0a4916dc",
+      "id": "d205f340-c45b-4090-9ba9-2de5c360e218",
       "name": "Decidir rota",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -87,7 +87,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "a136af2d-f759-4d5c-b9bd-b00188d493d9",
+                    "id": "6ebf8c28-6fa8-46ce-a903-55c1a173d9e4",
                     "leftValue": "={{ $json.rota }}",
                     "rightValue": "descartar",
                     "operator": {
@@ -111,7 +111,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "f354d731-81c9-4c5c-849e-43a83575f75b",
+                    "id": "935f77d9-58d7-4856-8d91-e75f64fdf180",
                     "leftValue": "={{ $json.rota }}",
                     "rightValue": "sem_telefone",
                     "operator": {
@@ -135,7 +135,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "4ebb0657-6f23-4ed1-b872-f6d69e9c9bcd",
+                    "id": "8980b0fe-3c51-4ab2-9c0a-5c6a30d2f063",
                     "leftValue": "={{ $json.rota }}",
                     "rightValue": "convite",
                     "operator": {
@@ -159,7 +159,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "58746f73-7b2f-4715-9d9f-a4d35e0bfeb9",
+                    "id": "ed82f2c2-4fb4-4491-a0d5-7d4d388ba0cb",
                     "leftValue": "={{ $json.rota }}",
                     "rightValue": "print",
                     "operator": {
@@ -183,7 +183,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "5481566c-23c1-4e93-b2b7-40ac7c2e889d",
+                    "id": "182432c3-f036-484b-a99b-69a87f285d01",
                     "leftValue": "={{ $json.rota }}",
                     "rightValue": "corretor_texto",
                     "operator": {
@@ -207,7 +207,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "9d5519d3-b1b0-4f4a-86c3-f7679c6b14f9",
+                    "id": "6dfcc02e-3f0c-4305-b168-9d11261ee847",
                     "leftValue": "={{ $json.rota }}",
                     "rightValue": "lead_nao_suportado",
                     "operator": {
@@ -231,7 +231,7 @@
                 },
                 "conditions": [
                   {
-                    "id": "b2d7a70e-e633-4db5-a648-605838e6d627",
+                    "id": "27b86e09-b1e9-4884-af4a-c66ebe592fe9",
                     "leftValue": "={{ $json.rota }}",
                     "rightValue": "lead",
                     "operator": {
@@ -252,7 +252,7 @@
           "renameFallbackOutput": "rota_desconhecida"
         }
       },
-      "id": "dc4d4378-fb39-4bcb-b3e8-99abb8adc997",
+      "id": "8b0265cc-9e14-42e6-a0e0-bef28910f48e",
       "name": "Qual rota?",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
@@ -272,7 +272,7 @@
           },
           "conditions": [
             {
-              "id": "e37ec7ef-9b30-48cd-b554-6410d5540f12",
+              "id": "f86b4e67-775e-4a29-90c8-946d317f88de",
               "leftValue": "={{ $json.tipo === 'status' }}",
               "rightValue": "",
               "operator": {
@@ -286,7 +286,7 @@
         },
         "options": {}
       },
-      "id": "1a0ea099-d56d-472f-999a-bcc8b7bc5394",
+      "id": "75c42aa6-891d-4c25-a780-76d6027becd2",
       "name": "É aviso de status?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -299,7 +299,7 @@
       "parameters": {
         "jsCode": "{{lib:whatsapp}}\n\n// Entrada: { para, texto }. Saída: corpo no formato da Cloud API.\nreturn $input.all().map((it, i) => ({ json: { corpo: corpoTexto(it.json.para, it.json.texto) }, pairedItem: { item: i } }));"
       },
-      "id": "f1205c37-e7fc-412a-b406-3bb0dc2ee24e",
+      "id": "e60899d2-62d0-42ba-aa56-8411daa02778",
       "name": "Montar corpo do texto",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -319,7 +319,7 @@
         "jsonBody": "={{ JSON.stringify($json.corpo) }}",
         "options": {}
       },
-      "id": "e827ab6f-271e-4776-904f-b7b6201456f2",
+      "id": "c7dc8eda-b489-405c-b647-6a459222f844",
       "name": "Enviar texto pela 360dialog",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -338,7 +338,7 @@
     },
     {
       "parameters": {},
-      "id": "db8a0448-294e-46ab-93fd-011352c074b7",
+      "id": "527a3ee7-bd23-4d3e-b9ee-be47b722fe88",
       "name": "Descartar status e eventos",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -355,7 +355,7 @@
           "queryReplacement": "={{ ['Espontone | 01 Entrada', 'sem_telefone', 'mensagem sem telefone (username)'] }}"
         }
       },
-      "id": "f4a3394e-6e9a-44bc-a494-e2a72eec34b1",
+      "id": "7f7be8c5-3529-49bd-bff7-f2f4ceeb69a0",
       "name": "Registrar mensagem sem telefone",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -377,7 +377,7 @@
           "queryReplacement": "={{ ['Espontone | 01 Entrada', 'rota_desconhecida', String($json.rota ?? 'sem rota')] }}"
         }
       },
-      "id": "ac54e898-9916-452d-9cee-bfd630a3a7b0",
+      "id": "d705a8f0-1bea-4fb2-8117-bd6aa2098f44",
       "name": "Registrar rota desconhecida",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -399,7 +399,7 @@
           "queryReplacement": "={{ [$json.convite_id, $json.telefone_e164, $json.resposta, $json.wa_message_id] }}"
         }
       },
-      "id": "e5ed2772-9d71-4102-9631-9483faa65178",
+      "id": "430a622e-923b-46a1-8903-4cd9aa57ff37",
       "name": "Responder convite no banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -417,7 +417,7 @@
       "parameters": {
         "jsCode": "// Resposta ao corretor só pelo resultado do banco (o dedupe do webhook repetido é dele).\nconst saida = [];\n$input.all().forEach((it, i) => {\n  const msg = $('Decidir rota').itemMatching(i).json;\n  const r = it.json.atend_responder_convite ?? {};\n  const e = r.entrega ?? null;\n  let texto = null;\n  if ((r.resultado === 'aceito' || r.resultado === 'ja_respondido') && e) {\n    texto = 'Lead aceito.\\nNome: ' + (e.nome || 'não informado') + '\\nTelefone: ' + e.telefone_e164 + '\\nLink: ' + e.link_wa\n      + (e.resumo ? '\\nResumo: ' + e.resumo : '')\n      + '\\n\\nMande aqui, em até ' + e.prazo_comprovacao_s + ' segundos, o print do seu primeiro contato com o cliente.';\n  } else if (r.resultado === 'recusado') {\n    texto = 'Tudo certo, o lead seguiu para o próximo corretor.';\n  } else if (r.resultado === 'expirou') {\n    texto = 'O prazo de 30 segundos passou e o lead seguiu para o próximo corretor.';\n  }\n  // nao_e_seu (ou resultado desconhecido): não responde nada\n  if (texto) saida.push({ json: { para: msg.telefone_e164, texto }, pairedItem: { item: i } });\n});\nreturn saida;"
       },
-      "id": "77a271c8-2f99-4aeb-afb2-98f24f4e8da1",
+      "id": "57b942b7-b20d-44f8-a8ac-4b60e0ad4c71",
       "name": "Texto do convite para o corretor",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -486,7 +486,7 @@
         },
         "options": {}
       },
-      "id": "8d3762fd-a2b5-43ed-b3c1-9204f5495555",
+      "id": "10096d66-0b99-41b9-b542-64ae098ea2a9",
       "name": "Chamar fluxo 03 Print",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -499,7 +499,7 @@
       "parameters": {
         "jsCode": "return $input.all().map((it, i) => ({ json: {\n  para: it.json.telefone_e164,\n  texto: 'Este número é da assistente da Espontone. Para os seus leads, use os botões dos convites ou o painel.',\n}, pairedItem: { item: i } }));"
       },
-      "id": "6c1db449-bbea-4047-a9d9-55bda4c1cd64",
+      "id": "64d99aa4-d24c-4d08-a42a-e6c8d5e5014e",
       "name": "Texto para corretor que escreveu",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -516,7 +516,7 @@
           "queryReplacement": "={{ [JSON.stringify({ env: 'production', telefone_e164: $json.telefone_e164, origem: 'whatsapp', codigo_site: $json.codigo_site, utm: $json.ctwa_clid ? { ctwa_clid: $json.ctwa_clid } : undefined })] }}"
         }
       },
-      "id": "62dcb69a-cf0c-41d0-8cba-7150faae9cd4",
+      "id": "8a3d20b1-a9c7-4f1c-ba87-43988eab0882",
       "name": "Registrar entrada do lead",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -541,7 +541,7 @@
           },
           "conditions": [
             {
-              "id": "0b2f4e29-71cd-42c0-b20d-f8b274218ac3",
+              "id": "11e4292e-12f7-48cc-8216-fdef2f412f56",
               "leftValue": "={{ $('Decidir rota').item.json.tipo === 'audio' }}",
               "rightValue": "",
               "operator": {
@@ -555,7 +555,7 @@
         },
         "options": {}
       },
-      "id": "a907d573-c017-442b-9d88-fe0d42042b96",
+      "id": "6aa0780f-fd0f-4a87-bbb8-6a17a84794a4",
       "name": "É áudio?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -572,7 +572,7 @@
         "genericAuthType": "httpHeaderAuth",
         "options": {}
       },
-      "id": "da7b5e80-686f-4636-94e7-5edf826bb532",
+      "id": "af23b4c6-8b0b-4721-9617-98e55dca6801",
       "name": "Buscar dados do áudio",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -593,7 +593,7 @@
       "parameters": {
         "jsCode": "// Doc 360dialog: trocar o host lookaside.fbsbx.com por waba-v2.360dialog.io e tirar as barras invertidas.\nreturn $input.all().map((it, i) => ({ json: {\n  url_download: String(it.json.url ?? '').replace('https://lookaside.fbsbx.com', 'https://waba-v2.360dialog.io').replace(/\\\\/g, ''),\n  longo: Number(it.json.file_size ?? 0) > 25 * 1024 * 1024,\n}, pairedItem: { item: i } }));"
       },
-      "id": "f6874463-f691-4882-a494-fce748fbc1b6",
+      "id": "106d55c8-4826-4c87-952f-909962a19a1f",
       "name": "Preparar download do áudio",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -613,7 +613,7 @@
           },
           "conditions": [
             {
-              "id": "e4afa495-98d9-4642-acf1-ff2e48899e16",
+              "id": "c1263221-39f9-4400-88bc-199feae0eb92",
               "leftValue": "={{ $json.longo === true }}",
               "rightValue": "",
               "operator": {
@@ -627,7 +627,7 @@
         },
         "options": {}
       },
-      "id": "241f6455-8fe4-430a-b0ea-1e6008a9d912",
+      "id": "521f0078-42ce-4056-81bf-8bf0de3b0e9b",
       "name": "Áudio maior que 25 MB?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -640,7 +640,7 @@
       "parameters": {
         "jsCode": "return $input.all().map((it, i) => ({ json: { texto: '[áudio longo]' }, pairedItem: { item: i } }));"
       },
-      "id": "191fcb8a-a6ac-4538-8939-f4a9e793e759",
+      "id": "b52e4d61-81f6-48f1-b554-ecda48ed6d63",
       "name": "Texto de áudio longo",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -663,7 +663,7 @@
           }
         }
       },
-      "id": "4e2fa4f7-4ff2-463e-a62c-e6a7676ee3d0",
+      "id": "8cfe48ff-739a-4964-b709-6fa3644b50cc",
       "name": "Baixar áudio",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -684,7 +684,7 @@
       "parameters": {
         "jsCode": "// O Whisper reconhece o formato pela extensão do arquivo.\nconst EXT = { 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr' };\nreturn $input.all().map((it, i) => {\n  const mime = String($('Decidir rota').itemMatching(i).json.mime ?? '').split(';')[0].trim();\n  const binary = { ...it.binary };\n  binary.data = { ...binary.data, fileName: 'audio.' + (EXT[mime] ?? 'ogg'), mimeType: mime || 'audio/ogg' };\n  return { json: {}, binary, pairedItem: { item: i } };\n});"
       },
-      "id": "2f952fd9-da6e-4a4b-b1d4-d892bf096fef",
+      "id": "d8a1e52d-4cbc-4f79-af5a-b9aafbd05098",
       "name": "Nomear arquivo do áudio",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -720,7 +720,7 @@
         },
         "options": {}
       },
-      "id": "0aef9712-cd66-4d54-8c0f-b89fd7e84487",
+      "id": "363d7081-d536-421d-866b-8e323caed08e",
       "name": "Transcrever áudio",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -742,7 +742,7 @@
       "parameters": {
         "jsCode": "return $input.all().map((it, i) => ({ json: { texto: String(it.json.text ?? '').trim() || '[áudio não transcrito]' }, pairedItem: { item: i } }));"
       },
-      "id": "17b7c9cd-46cc-4e5b-a987-fe7c4f4e3099",
+      "id": "6175dae0-06b3-4e55-b66b-a1f872e9b022",
       "name": "Texto da transcrição",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -755,7 +755,7 @@
       "parameters": {
         "jsCode": "// Junta o texto (digitado, legenda ou transcrição) com os dados da entrada.\nreturn $input.all().map((it, i) => {\n  const msg = $('Decidir rota').itemMatching(i).json;\n  const entrada = $('Registrar entrada do lead').itemMatching(i).json.atend_registrar_entrada ?? {};\n  const tipo = ['audio', 'imagem', 'outro'].includes(msg.tipo) ? msg.tipo : 'texto';\n  const texto = it.json.texto ?? msg.texto ?? null;\n  return { json: { payload: { atendimento_id: entrada.atendimento_id, direcao: 'entrada', autor: 'lead', tipo, texto, wa_message_id: msg.wa_message_id } }, pairedItem: { item: i } };\n});"
       },
-      "id": "9b7b5ffe-1b97-4129-9442-d2f9db734360",
+      "id": "570471c4-f390-4b1c-9889-5c6abcb8b349",
       "name": "Montar mensagem da entrada",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -772,7 +772,7 @@
           "queryReplacement": "={{ [JSON.stringify($json.payload)] }}"
         }
       },
-      "id": "c51e816f-9ef2-4b58-8470-8ff5b10ab8ff",
+      "id": "39c56302-5211-4e4f-b1d8-be4670ab4d32",
       "name": "Registrar mensagem no banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -797,7 +797,7 @@
           },
           "conditions": [
             {
-              "id": "6faeb14e-c33c-4c49-9d31-37e3d52597db",
+              "id": "f2dff7b9-f203-4b04-ab48-63aac633b908",
               "leftValue": "={{ $json.atend_registrar_mensagem?.inserida === true }}",
               "rightValue": "",
               "operator": {
@@ -811,7 +811,7 @@
         },
         "options": {}
       },
-      "id": "ccb0f42d-5792-4beb-9e7c-5f627dc4d015",
+      "id": "6d1af1d4-4820-44c8-ac7c-224685dbfd7c",
       "name": "Mensagem nova?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -831,7 +831,7 @@
           },
           "conditions": [
             {
-              "id": "a9e738ba-3660-4b3d-a021-85932f11420b",
+              "id": "4c82a29c-11ae-45a4-b520-c92aaf1cf470",
               "leftValue": "={{ $('Montar mensagem da entrada').item.json.payload.tipo === 'outro' }}",
               "rightValue": "",
               "operator": {
@@ -845,7 +845,7 @@
         },
         "options": {}
       },
-      "id": "1f81fe98-1989-4572-b30c-076ad3967c9e",
+      "id": "2a767c2f-391c-4185-b731-ed92b8e90ba9",
       "name": "Tipo não suportado?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -858,7 +858,7 @@
       "parameters": {
         "jsCode": "return $input.all().map((it, i) => ({ json: {\n  para: $('Decidir rota').itemMatching(i).json.telefone_e164,\n  texto: 'Por enquanto eu entendo texto, áudio e imagem. Pode me escrever?',\n}, pairedItem: { item: i } }));"
       },
-      "id": "c92d9058-e9c8-484a-8b6b-ea8333b16f0d",
+      "id": "20a277b5-29fd-4ab2-b284-ce7be7abf68e",
       "name": "Texto de tipo não suportado",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -871,7 +871,7 @@
       "parameters": {
         "jsCode": "{{lib:humano}}\n\nreturn $input.all().map((it, i) => {\n  const payload = $('Montar mensagem da entrada').itemMatching(i).json.payload;\n  return { json: { pediu: pediuPessoa(payload.texto), atendimento_id: payload.atendimento_id }, pairedItem: { item: i } };\n});"
       },
-      "id": "9905a642-cb6f-4abd-bde1-605957d302f0",
+      "id": "78b7a1c6-a63c-497f-9916-9bdd8fac484b",
       "name": "Detectar pedido de pessoa",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -891,7 +891,7 @@
           },
           "conditions": [
             {
-              "id": "9711ede3-cff7-40b5-9c71-e604b639099a",
+              "id": "6257b397-7884-420f-8bd8-724e125a32c5",
               "leftValue": "={{ $json.pediu === true }}",
               "rightValue": "",
               "operator": {
@@ -905,7 +905,7 @@
         },
         "options": {}
       },
-      "id": "b3887929-19e8-4681-9f10-7d972cf92590",
+      "id": "daaff9f8-06b7-4c83-a294-682350ba364a",
       "name": "Lead pediu pessoa?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -922,7 +922,7 @@
           "queryReplacement": "={{ [$json.atendimento_id, 'pediu_humano'] }}"
         }
       },
-      "id": "ed4503cc-459c-475b-a67f-1f12d3bcb53e",
+      "id": "15f4de23-073f-4ad8-b33c-c131baadae52",
       "name": "Pedir distribuição ao banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -942,7 +942,7 @@
         "height": 100,
         "width": 300
       },
-      "id": "28f1b8cc-e2df-4e62-9949-8054d009a8d8",
+      "id": "f1cf7d32-06ac-4c32-b23f-479a8244ca93",
       "name": "Nota: fluxo 03 Print",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,

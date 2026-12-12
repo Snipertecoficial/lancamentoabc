@@ -193,3 +193,16 @@ test('status vai para descartar antes de consultar o banco', () => {
   assert.equal(fluxo.connections[ant.name].main[0][0].node, 'Descartar status e eventos');
   assert.equal(fluxo.connections[ant.name].main[1][0].node, 'Buscar remetente no banco');
 });
+
+test('Decidir rota: webhook com status + 2 mensagens não mistura remetente e mensagem', () => {
+  const st = { tipo: 'status', telefone_e164: '+5500000001', wa_message_id: 's' };
+  const a = { tipo: 'texto', telefone_e164: '+5500000002', wa_message_id: 'a', texto: 'oi' };
+  const b = { tipo: 'texto', telefone_e164: '+5500000003', wa_message_id: 'b', texto: 'oi' };
+  const $ = () => ({ all: () => [st, a, b].map((json) => ({ json })), itemMatching: () => ({ json: st }) });
+  const r = new Function('$input', '$', codigo(por('Decidir rota')))(
+    { all: () => [{ json: { atend_remetente: { corretor: true } } }, { json: { atend_remetente: { corretor: false } } }] }, $);
+  assert.equal(r[0].json.rota, 'corretor_texto');
+  assert.equal(r[0].json.telefone_e164, '+5500000002');
+  assert.equal(r[1].json.rota, 'lead');
+  assert.equal(r[1].json.telefone_e164, '+5500000003');
+});
