@@ -152,3 +152,44 @@ test('Decidir rota usa o módulo rotear injetado', () => {
   const r = new Function('$input', '$', codigo(n))({ all: () => [{ json: { atend_remetente: { corretor: false } } }] }, $);
   assert.equal(r[0].json.rota, 'lead');
 });
+
+// ---- rodada 1
+const rodarCodigo = (nome, itens, msg = {}) => {
+  const $ = () => ({ itemMatching: () => ({ json: { telefone_e164: '+5500000000', ...msg } }) });
+  return new Function('$input', '$', codigo(por(nome)))({ all: () => itens }, $);
+};
+
+test('convite: nome e resumo nulos não viram "null"', () => {
+  const r = rodarCodigo('Texto do convite para o corretor', [{ json: { atend_responder_convite: { resultado: 'aceito',
+    entrega: { nome: null, telefone_e164: '+5511900000', link_wa: 'https://wa.me/x', resumo: null, prazo_comprovacao_s: 90 } } } }]);
+  const t = r[0].json.texto;
+  assert.doesNotMatch(t, /null|undefined/);
+  assert.match(t, /Nome: não informado/);
+  assert.doesNotMatch(t, /Resumo/);
+});
+
+test('Transcrever áudio: retry e continua em erro; texto padrão sem text', () => {
+  const t = por('Transcrever áudio');
+  assert.equal(t.retryOnFail, true);
+  assert.equal(t.maxTries, 3);
+  assert.equal(t.waitBetweenTries, 2000);
+  assert.equal(t.onError, 'continueRegularOutput');
+  assert.equal(rodarCodigo('Texto da transcrição', [{ json: { error: 'x' } }])[0].json.texto, '[áudio não transcrito]');
+  assert.equal(rodarCodigo('Texto da transcrição', [{ json: { text: ' oi ' } }])[0].json.texto, 'oi');
+});
+
+test('Switch tem saída de rota desconhecida ligada ao registro de erro', () => {
+  const s = por('Qual rota?');
+  assert.equal(s.parameters.options.fallbackOutput, 'extra');
+  const idx = s.parameters.rules.values.length;
+  const dest = fluxo.connections['Qual rota?'].main[idx][0].node;
+  assert.match(por(dest).parameters.query, /atend_erro_n8n/);
+  assert.match(por(dest).parameters.options.queryReplacement, /rota_desconhecida/);
+});
+
+test('status vai para descartar antes de consultar o banco', () => {
+  const ant = por('É aviso de status?');
+  assert.equal(fluxo.connections['Separar mensagens'].main[0][0].node, ant.name);
+  assert.equal(fluxo.connections[ant.name].main[0][0].node, 'Descartar status e eventos');
+  assert.equal(fluxo.connections[ant.name].main[1][0].node, 'Buscar remetente no banco');
+});
