@@ -1,5 +1,5 @@
 // Normaliza o webhook da 360dialog (envelope da Cloud API: entry[].changes[].value) e monta corpos de envio.
-const REGEX_CODIGO = /codigo do site:\s*([0-9a-f]{6})(?![0-9a-z])/i;
+const REGEX_CODIGO = /codigo\s+do\s+site\s*:\s*([0-9a-f]{6})(?![0-9a-z])/i;
 
 function semAcento(s) {
   return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -52,8 +52,11 @@ function normalizar(corpo) {
     for (const mudanca of mudancas) {
       const valor = mudanca && mudanca.value;
       if (!valor || typeof valor !== 'object') continue;
-      for (const m of Array.isArray(valor.messages) ? valor.messages : []) saida.push(normalizarMensagem(m));
+      for (const m of Array.isArray(valor.messages) ? valor.messages : []) {
+        if (m && typeof m === 'object') saida.push(normalizarMensagem(m));
+      }
       for (const s of Array.isArray(valor.statuses) ? valor.statuses : []) {
+        if (!s || typeof s !== 'object') continue;
         saida.push({ wa_message_id: s.id, telefone_e164: s.recipient_id ? '+' + s.recipient_id : null, tipo: 'status' });
       }
     }

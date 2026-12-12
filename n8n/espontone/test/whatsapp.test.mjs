@@ -32,6 +32,7 @@ test('codigo_site: sem acento, sem caixa; ignora quando não é 6 hex', () => {
   assert.equal(w.normalizar(corpo('Código do site: A1B2C'))[0].codigo_site, undefined);
   assert.equal(w.normalizar(corpo('Código do site: A1B2C3D4'))[0].codigo_site, undefined);
   assert.equal(w.normalizar(corpo('oi'))[0].codigo_site, undefined);
+  assert.equal(w.normalizar(corpo('Código  do   site : 0a0b0c'))[0].codigo_site, '0a0b0c');
 });
 
 test('texto vindo de anúncio guarda referral.ctwa_clid sem alterar', () => {
@@ -99,7 +100,9 @@ test('BSUID sem "from": telefone_e164 nulo, mensagem preservada', () => {
 });
 
 test('entradas vazias ou malformadas devolvem lista vazia', () => {
-  for (const c of [null, undefined, {}, { entry: [] }, { entry: [{}] }, { entry: [{ changes: [{ value: {} }] }] }, 'x']) {
+  for (const c of [null, undefined, {}, { entry: [] }, { entry: [{}] }, { entry: [{ changes: [{ value: {} }] }] }, 'x',
+    { entry: [{ changes: [{ value: { messages: [null] } }] }] },
+    { entry: [{ changes: [{ value: { statuses: [null] } }] }] }]) {
     assert.deepEqual(w.normalizar(c), []);
   }
 });

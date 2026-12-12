@@ -31,6 +31,22 @@ test('negação não vaza para outra frase', () => {
   assert.equal(pediuPessoa('sem atendente, obrigado'), false);
 });
 
-test('não casa dentro de palavras (corretora de seguros não é pedido)', () => {
+test('não casa dentro de palavras (pessoalidade não é pedido)', () => {
   assert.equal(pediuPessoa('qual a pessoalidade do bairro'), false);
+});
+
+test('negação só vale perto do termo (falsos negativos)', () => {
+  for (const t of ['quero falar com atendente sem compromisso', 'por que não posso falar com um corretor?', 'não tem como falar com um atendente?']) {
+    assert.equal(pediuPessoa(t), true, t);
+  }
+  assert.equal(pediuPessoa('sem corretor, obrigado'), false);
+});
+
+test('falsos positivos óbvios', () => {
+  for (const t of ['sou pessoa física', 'preço por pessoa?', 'já tenho corretor', 'tenho um corretor', 'minha corretora de seguros']) {
+    assert.equal(pediuPessoa(t), false, t);
+  }
+  for (const t of ['posso ligar aí?', 'tem corretores disponíveis?', 'quero falar com uma pessoa', 'tem alguma pessoa aí?', 'quero pessoa de verdade']) {
+    assert.equal(pediuPessoa(t), true, t);
+  }
 });

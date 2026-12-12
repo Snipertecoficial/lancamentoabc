@@ -12,7 +12,7 @@ function rotear(msg, remetente) {
     return { rota: 'corretor_texto' };
   }
   // sem telefone (só BSUID) não dá para identificar nem atender o lead
-  if (!msg.telefone_e164) return { rota: 'lead_nao_suportado' };
+  if (!msg.telefone_e164) return { rota: 'sem_telefone' };
   if (msg.tipo === 'outro') return { rota: 'lead_nao_suportado' };
   return { rota: 'lead' };
 }

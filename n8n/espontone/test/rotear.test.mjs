@@ -54,6 +54,8 @@ test('remetente ausente ou malformado é tratado como lead', () => {
   assert.deepEqual(rotear(msg({ tipo: 'texto' }), {}), { rota: 'lead' });
 });
 
-test('mensagem sem telefone (BSUID) nunca vira lead: lead_nao_suportado', () => {
-  assert.deepEqual(rotear({ wa_message_id: 'w', telefone_e164: null, tipo: 'texto' }, lead), { rota: 'lead_nao_suportado' });
+test('mensagem sem telefone (BSUID) nunca vira lead: rota sem_telefone, inclusive figurinha', () => {
+  assert.deepEqual(rotear({ wa_message_id: 'w', telefone_e164: null, tipo: 'texto' }, lead), { rota: 'sem_telefone' });
+  assert.deepEqual(rotear({ wa_message_id: 'w', telefone_e164: null, tipo: 'outro' }, lead), { rota: 'sem_telefone' });
+  assert.deepEqual(rotear({ wa_message_id: 'w', telefone_e164: null, tipo: 'status' }, lead), { rota: 'descartar' });
 });
