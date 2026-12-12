@@ -37,3 +37,10 @@ Base: github.com/n8n-io/n8n, `packages/nodes-base/nodes/`. Não foi possível co
 - Webhook com cabeçalho próprio: a 360dialog aceita "header (optional)" ao cadastrar a URL do webhook no Hub, então o `x-espontone-token` pode ser configurado ali. Fonte: https://docs.360dialog.com/docs/hub/webhook-url.md (a página não mostra o formato exato via API).
 - O nó "Chamar fluxo 03 Print" sai sem id de fluxo: depois de importar o 03 Print, escolher o fluxo no nó. O 03 Print precisa de Execute Workflow Trigger com os campos `telefone_e164`, `midia_id`, `mime`, `wa_message_id`.
 - Regra R8: cada nó Code dos moldes recebe no máximo um `{{lib:...}}` (teste `moldes.test.mjs`).
+
+## Fluxo 02 Conversa
+- A cada 10 s pega até 5 conversas (`atend_conversa_pegar(5)`). Pergunta vazia (figurinha, imagem sem legenda, tipo não suportado): `atend_conversa_soltar` e fim. As outras passam por um laço "Uma conversa por vez" (Loop Over Items, 1 por volta): cada HTTP recebe um item só, então o retry do n8n repete só aquela conversa, e todo caminho (inclusive erro da OpenAI ou da 360dialog, com "continuar em erro") volta ao laço.
+- Dentro do laço os nós leem a conversa da volta com `$('Nó').first()` (o n8n devolve a última execução do nó) e só leem nós que rodaram na mesma volta.
+- Envio: "Mostrar digitando" (se houver `wa_message_id` do lead) e "Enviar partes pela 360dialog" com Batching 1 item / 1000 ms (o 1º item é sempre texto; os "digitando" seguintes ficam entre as partes). Registro da saída só depois de `respostaEnviada` (todas as partes com id).
+- OpenAI por HTTP Request com a credencial OpenAI do n8n: embeddings `text-embedding-3-small`, conversa e extrator `gpt-4o-mini` (temperatura 0,2; o extrator em JSON mode). Prompts em `prompts/atendente.md` e `prompts/interesse.md`.
+- Na importação não há nó a apontar além das credenciais.
