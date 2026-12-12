@@ -22,6 +22,18 @@ const RE_SK = /sk-(proj-|svcacct-)?[A-Za-z0-9_-]{20,}/;
 // D360-API-KEY seguido de valor literal: {"D360-API-KEY":"x"}, {"name":"D360-API-KEY","value":"x"} e as versões escapadas dentro de jsCode
 const RE_D360_LITERAL = /D360-API-KEY(?:\\*["'])?\s*(?::|,\s*\\*["']value\\*["']\s*:)\s*\\*["'][^=\\"'\s]/i;
 
+// Versão máxima de cada tipo de nó no n8n do dono (lida em /types/nodes.json em 12/12/2026).
+// Tipo fora desta lista ou versão acima dela aparece como "nó não instalado" ao importar.
+export const VERSAO_MAXIMA = {
+  'n8n-nodes-base.code': 2, 'n8n-nodes-base.crypto': 2, 'n8n-nodes-base.errorTrigger': 1,
+  'n8n-nodes-base.executeWorkflow': 1.4, 'n8n-nodes-base.executeWorkflowTrigger': 1.3,
+  'n8n-nodes-base.formTrigger': 2.6, 'n8n-nodes-base.httpRequest': 4.5, 'n8n-nodes-base.if': 2.4,
+  'n8n-nodes-base.merge': 3.2, 'n8n-nodes-base.noOp': 1, 'n8n-nodes-base.postgres': 2.8,
+  'n8n-nodes-base.respondToWebhook': 1.5, 'n8n-nodes-base.scheduleTrigger': 1.4, 'n8n-nodes-base.set': 3.5,
+  'n8n-nodes-base.splitInBatches': 3, 'n8n-nodes-base.splitOut': 1.1, 'n8n-nodes-base.stickyNote': 1,
+  'n8n-nodes-base.switch': 3.5, 'n8n-nodes-base.wait': 1.1, 'n8n-nodes-base.webhook': 2.2,
+};
+
 const nos = (f) => f.nodes ?? [];
 const onde = (arq, no) => `${arq}${no ? ` [nó "${no.name}"]` : ''}`;
 const textos = (f) => JSON.stringify(f);
@@ -32,6 +44,8 @@ function cabecalhos(no) {
 }
 
 export const regras = {
+  versaoDoServidor: (f, arq) => nos(f).filter((n) => !(n.type in VERSAO_MAXIMA) || n.typeVersion > VERSAO_MAXIMA[n.type])
+    .map((n) => `${onde(arq, n)}: ${n.type} v${n.typeVersion} não existe no n8n do dono`),
   nome: (f, arq) => (String(f.name).startsWith('Espontone | ') ? [] : [`${onde(arq)}: name deve começar com "Espontone | "`]),
   semVitallmente: (f, arq) => (/vitall/i.test(textos(f)) ? [`${onde(arq)}: contém "vitall"`] : []),
   inativoSemPin: (f, arq) => {

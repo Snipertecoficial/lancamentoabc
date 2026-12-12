@@ -36,7 +36,7 @@
       "id": "c7e05b38-1f9a-4d26-8e04-6b3a9d1f7c33",
       "name": "Registrar erro no banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         480,
         0

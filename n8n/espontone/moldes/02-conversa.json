@@ -32,7 +32,7 @@
       "id": "b717c367-8689-427a-b39f-73131a769099",
       "name": "Pegar conversas no banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         220,
         800
@@ -101,7 +101,7 @@
       "id": "be3e64da-14d3-4b93-93dc-e973d2733840",
       "name": "Soltar posse sem responder",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         880,
         540
@@ -215,7 +215,7 @@
       "id": "ebfdaade-75d3-43ac-a848-68e3740cac6b",
       "name": "Buscar trechos na base",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         1820,
         300
@@ -285,7 +285,7 @@
       "id": "e2199f80-9ced-4515-be35-7490a93555f5",
       "name": "Registrar lacuna",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         2540,
         120
@@ -899,7 +899,7 @@
       "id": "38e7d608-08fb-4ae9-b940-6991a44c8688",
       "name": "Registrar resposta no banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         1580,
         1300
@@ -1012,7 +1012,7 @@
       "id": "578200c0-4f15-48b9-9a3b-120f3d08d4c2",
       "name": "Atualizar interesse no banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         2780,
         1300
@@ -1068,7 +1068,7 @@
       "id": "1d219385-770c-44cc-bb76-726edf81bf74",
       "name": "Pedir distribuição ao banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         3260,
         1300

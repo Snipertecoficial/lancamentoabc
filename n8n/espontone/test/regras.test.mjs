@@ -26,6 +26,8 @@ const boa = () => ({
 
 const banco = (f) => f.nodes.find((n) => n.name === 'Banco');
 const ruins = {
+  'postgres v2.9 (acima do servidor)': ['versaoDoServidor', (f) => { banco(f).typeVersion = 2.9; }],
+  'tipo de nó desconhecido': ['versaoDoServidor', (f) => { f.nodes[2].type = 'n8n-nodes-base.naoExiste'; }],
   'sk-proj': ['segredos', (f) => { f.nodes[2].parameters.jsCode = "const k='sk-proj-abcdefghijklmnop1234';"; }],
   'D360 formato n8n name/value': ['segredos', (f) => { f.nodes[3].parameters.headerParameters.parameters[0].value = 'abc'; }],
   'D360 name/value no texto': ['segredos', (f) => { f.nodes[2].parameters.jsCode = '{"name":"D360-API-KEY","value":"abc"}'; }],

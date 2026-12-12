@@ -48,7 +48,7 @@
       "id": "a27e4abc-b8ca-452c-92fe-962cc34cbeba",
       "name": "Buscar remetente no banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         560,
         400
@@ -358,7 +358,7 @@
       "id": "7f7be8c5-3529-49bd-bff7-f2f4ceeb69a0",
       "name": "Registrar mensagem sem telefone",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         1200,
         160
@@ -380,7 +380,7 @@
       "id": "d705a8f0-1bea-4fb2-8117-bd6aa2098f44",
       "name": "Registrar rota desconhecida",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         1200,
         1160
@@ -402,7 +402,7 @@
       "id": "430a622e-923b-46a1-8903-4cd9aa57ff37",
       "name": "Responder convite no banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         1200,
         320
@@ -519,7 +519,7 @@
       "id": "8a3d20b1-a9c7-4f1c-ba87-43988eab0882",
       "name": "Registrar entrada do lead",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         1200,
         1000
@@ -775,7 +775,7 @@
       "id": "39c56302-5211-4e4f-b1d8-be4670ab4d32",
       "name": "Registrar mensagem no banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         3600,
         1100
@@ -925,7 +925,7 @@
       "id": "15f4de23-073f-4ad8-b33c-c131baadae52",
       "name": "Pedir distribuição ao banco",
       "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
+      "typeVersion": 2.8,
       "position": [
         4800,
         1100
