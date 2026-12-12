@@ -636,3 +636,29 @@
 - [ ] **Step 4:** Rode as duas suítes: o banco local (`scripts/testes-banco-local.ps1`, sem a demonstração carregada, que é recriada pelo reset) e o front (`npx craco test --watchAll=false src/painel`). Também `npx craco build`, sem erro.
 - [ ] **Step 5: Commit** `chore(painel): dados de demonstração locais e verificação das telas`.
   - Os screenshots ficam fora do git: guarde-os na pasta de rascunho e cite os caminhos no relatório.
+
+---
+
+## Execução (2026-12-11/12): rulings e Minor adiados
+
+Executado por subagentes com revisão por tarefa e revisão final da branch (12 tarefas + onda de correções). Migrations aplicadas na produção pelo controlador após revisão, com o nome do arquivo igual à versão registrada. Última: `20261212114926_atend_painel_ajustes_finais.sql`.
+
+**Rulings**
+- R1: só o controlador aplica migration na produção, depois da revisão limpa, e confere por SELECT (md5, grants, versão).
+- R2: horário de operação nulo = roleta 24 h (comportamento real do banco), e a tela avisa.
+- R3/R5/R6: o corretor anterior fica fora de toda redistribuição deste atendimento, inclusive no ramo aguardando_corretor e nas voltas seguintes. O gestor ainda pode atribuir.
+- R4: corretor já ligado a outra conta → 22023 ao vincular.
+- R7: devolver à roleta zera comprovado_em e cliente_respondeu_em. Os ajustes finais fazem o mesmo em atend_assumir quando o corretor muda.
+- R8: "sem comprovação" = aceitos cujo prazo do print do corretor atual venceu sem print.
+- R9: erros internos traduzidos para pt-BR, sem o prefixo atend_*.
+- R10: print aberto com window.open + opener=null, com link de reserva se o pop-up for bloqueado.
+- R11: senha da demo só em `supabase/demo/*.local.*` (ignorado). A verificação no navegador foi feita pelo controlador.
+- R12: rejeitar print tem observação opcional, que o corretor lê.
+- R13: plantão é só marcação, e os alertas vão para os WhatsApp de gestores da Configuração (uso real na 2b).
+- R14: "Minhas ocorrências" lê atend_ocorrencias direto. O filtro de produção por embed passava pela RLS do dono atual e escondia ocorrências. Ocorrência de staging de corretor real pode aparecer (raro).
+
+**Minor adiados (pontas soltas)**
+- Banco: o "último vence" em revisar_ocorrencia e assumir; comprovação sem efeito "ocupa" o corretor até vence_em; devolver no último ciclo só repete alertas; config_alterada e corretor_salvo listam chaves enviadas; reordenar por subconjunto pode duplicar a ordem; velocidade no perfil soma convites de outros corretores; teste 25 usa vence_em 2031; fronteira de período sem teste.
+- Front: rótulos de interesse sem acento (depende das chaves da 2b); "Aceito há" não atualiza sozinho; Segmented importado de LeadsPage e ORIGEM_LABEL duplicado; filtro de corretores com erro silencioso; `{}` ao desmarcar "Sempre disponível" (há aviso); gestores duplicados não detectados; salto extra no login.
+- Demo local: prefixos de telefone amplos na limpeza; senha no argv do docker exec; Invoke-WebRequest sem mensagem amigável.
+- Desvincular conta sem aviso sobre leads abertos; auditoria sem user_id.
