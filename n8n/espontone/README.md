@@ -39,7 +39,7 @@ Base: github.com/n8n-io/n8n, `packages/nodes-base/nodes/`. Não foi possível co
 - Regra R8: cada nó Code dos moldes recebe no máximo um `{{lib:...}}` (teste `moldes.test.mjs`).
 
 ## Fluxo 02 Conversa
-- A cada 10 s pega 1 conversa (`atend_conversa_pegar(1)`; execuções se sobrepõem e o banco trava a posse, então a vazão não cai). Pergunta vazia (figurinha, imagem sem legenda, tipo não suportado): `atend_conversa_soltar` e fim. As outras passam por um laço "Uma conversa por vez" (Loop Over Items, 1 por volta): cada HTTP recebe um item só, então o retry do n8n repete só aquela conversa, e todo caminho (inclusive erro da OpenAI ou da 360dialog, com "continuar em erro") volta ao laço.
+- A cada 10 s pega 1 conversa (`atend_conversa_pegar(1)`; teto de 6 conversas por minuto; execuções que se sobrepõem não pegam a mesma conversa, porque o banco trava a posse). Pergunta vazia (figurinha, imagem sem legenda, tipo não suportado): `atend_conversa_soltar` e fim. As outras passam por um laço "Uma conversa por vez" (Loop Over Items, 1 por volta): cada HTTP recebe um item só, então o retry do n8n repete só aquela conversa, e todo caminho (inclusive erro da OpenAI ou da 360dialog, com "continuar em erro") volta ao laço.
 - Dentro do laço os nós leem a conversa da volta com `$('Nó').first()` (o n8n devolve a última execução do nó) e só leem nós que rodaram na mesma volta.
 - Envio em cadeia de nós de item único: "Enviar parte 1" → "Conferir parte 1" → IF (saiu com id e há parte 2) → espera 1 s → digitando (se houver `wa_message_id` do lead) → "Enviar parte 2" → … até 3 partes. Falha ou última parte: "Conferir envio"; registro da saída só depois de `respostaEnviada` (todas as partes com id). Cada envio tem retry próprio, então uma falha não reenvia as partes que já saíram.
 - OpenAI por HTTP Request com a credencial OpenAI do n8n: embeddings `text-embedding-3-small`, conversa e extrator `gpt-4o-mini` (temperatura 0,2; o extrator em JSON mode); timeout explícito por chamada (ver conta abaixo). Prompts em `prompts/atendente.md` e `prompts/interesse.md`.
@@ -49,7 +49,7 @@ Base: github.com/n8n-io/n8n, `packages/nodes-base/nodes/`. Não foi possível co
   - 3 × digitando, 2 s cada (sem retry) = 6 s
   - 3 × envio, 4 s × 2 tentativas + 0,5 s de espera = 8,5 s cada = 25,5 s
   - 2 pausas de 1 s entre partes = 2 s
-  - total = **48,5 s**. O extrator (1 retry, 10 s) roda depois do registro e fica fora da conta.
+  - total = **48,5 s**. O extrator (1 retry, 20 s) roda depois do registro e fica fora da conta.
 - Na importação não há nó a apontar além das credenciais.
 
 ## Fluxo 03 Print
