@@ -155,7 +155,9 @@
     {
       "parameters": {
         "batchSize": 1,
-        "options": {}
+        "options": {
+          "reset": "={{ $prevNode.name === 'Pegar fila no banco' }}"
+        }
       },
       "id": "915d696a-3199-4769-b7dd-314f51f74da5",
       "name": "Uma linha por vez",

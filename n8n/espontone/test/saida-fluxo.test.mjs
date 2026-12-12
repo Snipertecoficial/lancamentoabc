@@ -219,3 +219,10 @@ test('Drenar de novo?: lote todo ok -> 1 item; algum falhou ou vazio -> nenhum',
   assert.deepEqual(rodarN([]), []);
   assert.deepEqual(rodarN([{}]), []);
 });
+
+test('C1: "Uma linha por vez" reinicia o laço só quando a entrada vem do "Pegar fila no banco" (segundo lote da drenagem)', () => {
+  const reset = por(LOOP).parameters.options.reset;
+  assert.ok(reset, 'sem options.reset o Loop Over Items v3 não processa o lote realimentado');
+  assert.match(reset, /\$prevNode\.name\s*===\s*'Pegar fila no banco'/);
+  assert.equal(por('Pegar fila no banco').name, 'Pegar fila no banco');
+});

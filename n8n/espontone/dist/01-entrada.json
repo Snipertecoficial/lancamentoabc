@@ -587,7 +587,8 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 2000
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -678,11 +679,12 @@
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 2000
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "// O Whisper reconhece o formato pela extensão do arquivo.\nconst EXT = { 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr' };\nreturn $input.all().map((it, i) => {\n  const mime = String($('Decidir rota').itemMatching(i).json.mime ?? '').split(';')[0].trim();\n  const binary = { ...it.binary };\n  binary.data = { ...binary.data, fileName: 'audio.' + (EXT[mime] ?? 'ogg'), mimeType: mime || 'audio/ogg' };\n  return { json: {}, binary, pairedItem: { item: i } };\n});"
+        "jsCode": "// O Whisper reconhece o formato pela extensão do arquivo.\nconst EXT = { 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr' };\nreturn $input.all().map((it, i) => {\n  const mime = String($('Decidir rota').itemMatching(i).json.mime ?? '').split(';')[0].trim();\n  if (!it.binary?.data) return { json: {}, pairedItem: { item: i } }; // download falhou: a transcrição falha e vira texto padrão\n  const binary = { ...it.binary };\n  binary.data = { ...binary.data, fileName: 'audio.' + (EXT[mime] ?? 'ogg'), mimeType: mime || 'audio/ogg' };\n  return { json: {}, binary, pairedItem: { item: i } };\n});"
       },
       "id": "d8a1e52d-4cbc-4f79-af5a-b9aafbd05098",
       "name": "Nomear arquivo do áudio",

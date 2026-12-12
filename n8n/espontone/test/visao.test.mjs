@@ -399,3 +399,7 @@ test('Preparar upload: sem assinatura válida corta; com assinatura leva o biná
   assert.equal(bom.json.ok, true);
   assert.equal(bom.binary.data.buf, buf);
 });
+
+test('M1: 03 Print não guarda o progresso da execução (binário e base64 do print)', () => {
+  assert.equal(fluxo.settings.saveExecutionProgress, false);
+});

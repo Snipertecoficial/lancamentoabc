@@ -206,3 +206,14 @@ test('Decidir rota: webhook com status + 2 mensagens não mistura remetente e me
   assert.equal(r[1].json.rota, 'lead');
   assert.equal(r[1].json.telefone_e164, '+5500000003');
 });
+
+test('M2: falha ao buscar ou baixar o áudio não derruba o webhook; cai no texto padrão', () => {
+  assert.equal(por('Buscar dados do áudio').onError, 'continueRegularOutput');
+  assert.equal(por('Baixar áudio').onError, 'continueRegularOutput');
+  // item de erro (sem binário) atravessa "Nomear arquivo do áudio" sem exceção e sem binário
+  const r = rodarCodigo('Nomear arquivo do áudio', [{ json: { error: { message: 'x' } } }], { mime: 'audio/ogg' });
+  assert.equal(r.length, 1);
+  assert.equal(r[0].binary, undefined);
+  // a transcrição que falha em seguida vira o texto padrão
+  assert.equal(rodarCodigo('Texto da transcrição', [{ json: { error: 'x' } }])[0].json.texto, '[áudio não transcrito]');
+});
