@@ -1,0 +1,26 @@
+{
+  "convite_corretor": {
+    "nome_meta": "convite_corretor_v1",
+    "idioma": "pt_BR",
+    "parametros": ["interesse", "origem", "prazo_s"],
+    "botoes": [
+      { "tipo": "quick_reply", "payload_de": "aceitar:{convite_id}" },
+      { "tipo": "quick_reply", "payload_de": "recusar:{convite_id}" }
+    ]
+  },
+  "alerta_gestor": {
+    "nome_meta": "alerta_gestor_v1",
+    "idioma": "pt_BR",
+    "parametros": ["tipo", "detalhe"]
+  },
+  "aviso_corretor": {
+    "nome_meta": "aviso_corretor_v1",
+    "idioma": "pt_BR",
+    "parametros": ["primeiro_nome"]
+  },
+  "abertura_lead_form": {
+    "nome_meta": "abertura_lead_form_v1",
+    "idioma": "pt_BR",
+    "parametros": ["nome"]
+  }
+}

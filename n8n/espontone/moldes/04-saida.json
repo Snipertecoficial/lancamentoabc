@@ -1,0 +1,482 @@
+{
+  "name": "Espontone | 04 Saída",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "espontone-saida",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "35eb7ebc-eb1c-4168-ab6d-6d4727d9ceef",
+      "name": "Receber aviso do banco",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "d95565a5-c479-4c46-8aa9-d87c6cc4608b"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_aviso_ok($1,$2,$3)",
+        "options": {
+          "queryReplacement": "={{ [$json.headers['x-atend-ts'] ?? '', '{\"evento\": \"saida\"}', $json.headers['x-atend-sig'] ?? ''] }}"
+        }
+      },
+      "id": "05316cee-e16a-4618-b0af-52a395a6444b",
+      "name": "Conferir assinatura do banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        260,
+        200
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9dccd78f-4e64-481b-8fe4-1eba36a8db64",
+              "leftValue": "={{ $json.atend_aviso_ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4db3ef5a-3b7f-4dae-86b4-baf22f7cb7a8",
+      "name": "Assinatura confere?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "be9d6538-e6fa-47e5-85d4-6885d92ca0fd",
+      "name": "Responder 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "56d05ec5-b1c8-4a26-ad6e-1a6ef8919771",
+      "name": "Responder 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "698ec53e-e6e8-4b78-bfb8-0ddf5014b7e9",
+      "name": "A cada 1 minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        780,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from public.atend_saida_pegar($1)",
+        "options": {
+          "queryReplacement": "={{ [20] }}"
+        }
+      },
+      "id": "ab531593-d381-47e5-8b2b-ec682b1317d2",
+      "name": "Pegar fila no banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1040,
+        320
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "915d696a-3199-4769-b7dd-314f51f74da5",
+      "name": "Uma linha por vez",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:saida}}\n\n// Uma linha da fila por volta do laço. Só id, tentativa e corpo seguem adiante (o corpo já leva o destino).\nconst linha = $input.first().json;\nconst templates = {{json:templates}};\nreturn [{ json: { id: linha.id, tentativas: linha.tentativas, ...montarSaida(linha, templates) }, pairedItem: { item: 0 } }];"
+      },
+      "id": "f1e6b308-d202-4b17-b418-0148a8f2060c",
+      "name": "Montar saída",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dc38b5dd-1471-455e-8a89-406de9d21ca7",
+              "leftValue": "={{ !!$json.corpo }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "84c1f462-4e38-4165-ae77-ce9b37c2b207",
+      "name": "Tem corpo para enviar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1820,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://waba-v2.360dialog.io/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Montar saída').first().json.corpo) }}",
+        "options": {}
+      },
+      "id": "8a0ce842-d10f-4995-9144-5ca93c969edf",
+      "name": "Enviar pela 360dialog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:saida}}\n\n// Vem do envio (resposta da 360dialog, ou item de erro) ou direto da montagem que falhou (sem corpo).\n// A linha da volta vem do \"Montar saída\"; o erro é um código curto, nunca o texto da resposta (poderia ter telefone).\nconst montado = $('Montar saída').first().json;\nconst resposta = $input.first().json;\nreturn [{ json: resultadoEnvio(montado, resposta), pairedItem: { item: 0 } }];"
+      },
+      "id": "6fe978e7-7e67-4658-9e8c-18f9006501c3",
+      "name": "Preparar marcação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_saida_marcar($1::bigint, $2::int, $3::boolean, $4, $5)",
+        "options": {
+          "queryReplacement": "={{ [$json.id, $json.tentativas, $json.ok, $json.erro ?? null, $json.wa_message_id ?? null] }}"
+        }
+      },
+      "id": "228bdd93-8f57-4890-95da-6b4050d2e052",
+      "name": "Marcar saída no banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2600,
+        320
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "0be71f4a-274f-490c-b946-161985ee6b5c",
+      "name": "Esperar 1 s entre envios",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        320
+      ],
+      "webhookId": "9fda9567-28d2-4267-b76f-2dbe58d8611d"
+    },
+    {
+      "parameters": {
+        "content": "## Limite da Meta\nUm envio de cada vez, 1 s entre um e outro (o resumo da tarefa não pede outra pausa). Número novo alcança só 250 pessoas por dia fora da janela de 24 h no começo.",
+        "height": 120,
+        "width": 360
+      },
+      "id": "cf2a4017-c897-4259-859a-23f69fe0b8d1",
+      "name": "Nota: um envio por vez",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Receber aviso do banco": {
+      "main": [
+        [
+          {
+            "node": "Conferir assinatura do banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir assinatura do banco": {
+      "main": [
+        [
+          {
+            "node": "Assinatura confere?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinatura confere?": {
+      "main": [
+        [
+          {
+            "node": "Responder 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder 200": {
+      "main": [
+        [
+          {
+            "node": "Pegar fila no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A cada 1 minuto": {
+      "main": [
+        [
+          {
+            "node": "Pegar fila no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pegar fila no banco": {
+      "main": [
+        [
+          {
+            "node": "Uma linha por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uma linha por vez": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Montar saída",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar saída": {
+      "main": [
+        [
+          {
+            "node": "Tem corpo para enviar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem corpo para enviar?": {
+      "main": [
+        [
+          {
+            "node": "Enviar pela 360dialog",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar marcação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar pela 360dialog": {
+      "main": [
+        [
+          {
+            "node": "Preparar marcação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar marcação": {
+      "main": [
+        [
+          {
+            "node": "Marcar saída no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar saída no banco": {
+      "main": [
+        [
+          {
+            "node": "Esperar 1 s entre envios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 1 s entre envios": {
+      "main": [
+        [
+          {
+            "node": "Uma linha por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

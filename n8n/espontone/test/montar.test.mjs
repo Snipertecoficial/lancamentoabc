@@ -73,3 +73,17 @@ test('00-erro: mascara dígitos longos e e-mails antes do corte', async () => {
   const saida = fn({ first: () => ({ json: entrada }) })[0].json;
   assert.equal(saida.mensagem, 'falhou ***@*** fone *** ok');
 });
+
+test('marcador de json vira o JSON da pasta base, sem espaços', () => {
+  const b = base('const t = {{json:dados}};');
+  writeFileSync(join(b, 'dados.json'), JSON.stringify({ a: { b: [1, 'x'] } }, null, 2));
+  assert.equal(rodar(b).status, 0);
+  const code = JSON.parse(readFileSync(join(b, 'dist', 't.json'), 'utf8')).nodes[0].parameters.jsCode;
+  assert.equal(code, 'const t = {"a":{"b":[1,"x"]}};');
+});
+
+test('marcador de json sem arquivo sai com 1 e diz o nome', () => {
+  const r = rodar(base('{{json:nada}}'));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /\{\{json:nada\}\}/);
+});

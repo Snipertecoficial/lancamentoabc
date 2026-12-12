@@ -9,6 +9,8 @@ export const CREDENCIAIS_PERMITIDAS = [
   'Espontone | Formulário base',
 ];
 export const ARQUIVO_SEM_LOG_DE_ERRO = '03-print.json';
+// Único webhook sem headerAuth: o do 04 Saída, assinado pelo banco (HMAC), cujo único nó seguinte confere a assinatura.
+export const ARQUIVO_WEBHOOK_ASSINADO = '04-saida.json';
 const TIPOS_PROIBIDOS = [
   'n8n-nodes-base.supabase',
   'n8n-nodes-base.executeCommand',
@@ -41,6 +43,15 @@ const textos = (f) => JSON.stringify(f);
 function cabecalhos(no) {
   const p = no.parameters ?? {};
   return [...(p.headerParameters?.parameters ?? []), ...(p.options?.headers?.parameters ?? [])];
+}
+
+// Webhook com authentication "none" só vale em ARQUIVO_WEBHOOK_ASSINADO e só se o único nó depois dele é o Postgres atend_aviso_ok.
+function webhookAssinado(f, arq, webhook) {
+  if (arq !== ARQUIVO_WEBHOOK_ASSINADO || webhook.parameters?.authentication !== 'none') return false;
+  const seguintes = (f.connections?.[webhook.name]?.main ?? []).flat().map((d) => d.node);
+  if (seguintes.length !== 1) return false;
+  const no = nos(f).find((n) => n.name === seguintes[0]);
+  return no?.type === 'n8n-nodes-base.postgres' && /^\s*select\s+public\.atend_aviso_ok\(/i.test(no.parameters?.query ?? '');
 }
 
 export const regras = {
@@ -87,7 +98,7 @@ export const regras = {
     if (!n.parameters?.options?.queryReplacement) p.push(`${onde(arq, n)}: valores devem ir em options.queryReplacement`);
     return p;
   }),
-  webhookComAuth: (f, arq) => nos(f).filter((n) => n.type === 'n8n-nodes-base.webhook' && n.parameters?.authentication !== 'headerAuth')
+  webhookComAuth: (f, arq) => nos(f).filter((n) => n.type === 'n8n-nodes-base.webhook' && n.parameters?.authentication !== 'headerAuth' && !webhookAssinado(f, arq, n))
     .map((n) => `${onde(arq, n)}: webhook sem authentication "headerAuth"`),
   formComAuth: (f, arq) => nos(f).filter((n) => n.type === 'n8n-nodes-base.formTrigger' && (!n.parameters?.authentication || n.parameters.authentication === 'none'))
     .map((n) => `${onde(arq, n)}: formTrigger sem autenticação`),
@@ -112,8 +123,8 @@ export const regras = {
     if (/\+55\s?\d{2}\s?9?\d{4}-?\d{4}/.test(t)) p.push(`${onde(arq)}: telefone +55`);
     return p;
   },
-  codeSemMarcador: (f, arq) => nos(f).filter((n) => n.type === 'n8n-nodes-base.code' && /\{\{(lib|prompt):/.test(n.parameters?.jsCode ?? ''))
-    .map((n) => `${onde(arq, n)}: marcador {{lib:/{{prompt: não substituído`),
+  codeSemMarcador: (f, arq) => nos(f).filter((n) => n.type === 'n8n-nodes-base.code' && /\{\{(lib|prompt|json):/.test(n.parameters?.jsCode ?? ''))
+    .map((n) => `${onde(arq, n)}: marcador {{lib:/{{prompt:/{{json: não substituído`),
 };
 
 export function aplicar(fluxo, arq) {

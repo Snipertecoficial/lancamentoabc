@@ -1,4 +1,4 @@
-// Monta moldes -> dist: injeta lib/*.js e prompts/*.md nos nós Code.
+// Monta moldes -> dist: injeta lib/*.js, prompts/*.md e <base>/*.json ({{json:nome}}) nos nós Code.
 // Uso: node scripts/n8n-montar.mjs [pastaBase]   (padrão: n8n/espontone)
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const RE_LIB = /\{\{lib:([^}]*)\}\}/g;
 const RE_PROMPT = /\{\{prompt:([^}]*)\}\}/g;
+const RE_JSON = /\{\{json:([^}]*)\}\}/g;
 const RE_NOME_OK = /^[a-z0-9-]+$/;
 const CONVENCAO = 'convenção: o módulo termina com UMA linha "module.exports = { a, b };" (tudo na mesma linha) e não usa exports.';
 
@@ -35,6 +36,8 @@ function ler(caminho, marcador) {
 export function injetar(jsCode, base) {
   let r = jsCode.replace(RE_LIB, (m, nome) => semExports(ler(join(base, 'lib', `${nomeValido(nome, m)}.js`), m), nome));
   r = r.replace(RE_PROMPT, (m, nome) => JSON.stringify(ler(join(base, 'prompts', `${nomeValido(nome, m)}.md`), m)));
+  // {{json:nome}} vira o conteúdo de <base>/nome.json em uma linha (feito por último: o JSON injetado não é relido)
+  r = r.replace(RE_JSON, (m, nome) => JSON.stringify(JSON.parse(ler(join(base, `${nomeValido(nome, m)}.json`), m))));
   return r;
 }
 

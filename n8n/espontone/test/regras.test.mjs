@@ -79,3 +79,28 @@ test('R8: dois {{lib:}} no mesmo Code falham; um passa', () => {
   f.nodes[2].parameters.jsCode = '{{lib:a}}\nreturn [];';
   assert.deepEqual(umaLibPorCode(f, 'ok.json'), []);
 });
+
+// Exceção registrada (Tarefa 7): o webhook do 04 Saída é assinado pelo banco (HMAC), não usa headerAuth.
+test('webhook sem auth só passa em 04-saida.json e só se o próximo nó chama atend_aviso_ok', () => {
+  const f = boa();
+  f.nodes[0].parameters.authentication = 'none';
+  f.nodes.push({ name: 'Conferir', type: 'n8n-nodes-base.postgres',
+    parameters: { operation: 'executeQuery', query: 'select public.atend_aviso_ok($1,$2,$3)', options: { queryReplacement: '={{ [1, 2, 3] }}' } },
+    credentials: { postgres: { name: 'Espontone | Banco (n8n_atend)' } } });
+  f.connections = { Entrada: { main: [[{ node: 'Conferir', type: 'main', index: 0 }]] } };
+  assert.deepEqual(regras.webhookComAuth(f, '04-saida.json'), []);
+  assert.ok(regras.webhookComAuth(f, '01-entrada.json').length > 0, 'outro arquivo não tem a exceção');
+  f.nodes.find((n) => n.name === 'Conferir').parameters.query = 'select public.atend_saida_pegar($1)';
+  assert.ok(regras.webhookComAuth(f, '04-saida.json').length > 0, 'próximo nó não confere a assinatura');
+  f.nodes.find((n) => n.name === 'Conferir').parameters.query = 'select public.atend_aviso_ok($1,$2,$3)';
+  f.connections.Entrada.main[0].push({ node: 'Codigo', type: 'main', index: 0 });
+  assert.ok(regras.webhookComAuth(f, '04-saida.json').length > 0, 'webhook também alimenta outro nó sem conferir');
+  f.connections = {};
+  assert.ok(regras.webhookComAuth(f, '04-saida.json').length > 0, 'webhook sem nenhum nó depois');
+});
+
+test('codeSemMarcador também pega {{json: restante', () => {
+  const f = boa();
+  f.nodes[2].parameters.jsCode = 'const t = {{json:templates}};';
+  assert.ok(regras.codeSemMarcador(f, 'ruim.json').length > 0);
+});

@@ -1,0 +1,482 @@
+{
+  "name": "Espontone | 04 Saída",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "espontone-saida",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "35eb7ebc-eb1c-4168-ab6d-6d4727d9ceef",
+      "name": "Receber aviso do banco",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "d95565a5-c479-4c46-8aa9-d87c6cc4608b"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_aviso_ok($1,$2,$3)",
+        "options": {
+          "queryReplacement": "={{ [$json.headers['x-atend-ts'] ?? '', '{\"evento\": \"saida\"}', $json.headers['x-atend-sig'] ?? ''] }}"
+        }
+      },
+      "id": "05316cee-e16a-4618-b0af-52a395a6444b",
+      "name": "Conferir assinatura do banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        260,
+        200
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9dccd78f-4e64-481b-8fe4-1eba36a8db64",
+              "leftValue": "={{ $json.atend_aviso_ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4db3ef5a-3b7f-4dae-86b4-baf22f7cb7a8",
+      "name": "Assinatura confere?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "be9d6538-e6fa-47e5-85d4-6885d92ca0fd",
+      "name": "Responder 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "56d05ec5-b1c8-4a26-ad6e-1a6ef8919771",
+      "name": "Responder 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "698ec53e-e6e8-4b78-bfb8-0ddf5014b7e9",
+      "name": "A cada 1 minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        780,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from public.atend_saida_pegar($1)",
+        "options": {
+          "queryReplacement": "={{ [20] }}"
+        }
+      },
+      "id": "ab531593-d381-47e5-8b2b-ec682b1317d2",
+      "name": "Pegar fila no banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1040,
+        320
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "915d696a-3199-4769-b7dd-314f51f74da5",
+      "name": "Uma linha por vez",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fila de saída (atend_saida_pegar) -> corpo da 360dialog. Puro, sem dependência: as duas funções de corpo abaixo são\n// cópia de lib/whatsapp.js (um nó Code só recebe uma lib); saida.test.mjs confere que as cópias não divergem.\nconst TRACO = '—';\nconst ORIGENS = { whatsapp: 'WhatsApp', form: 'formulário do site', meta: 'anúncio da Meta', google: 'anúncio do Google' };\nconst ALERTAS = {\n  ciclo_sem_aceite: 'nenhum corretor aceitou o lead neste ciclo',\n  sem_aceite_repetido: 'nenhum corretor aceitou o lead mesmo depois de novos ciclos',\n  nao_confirmou: 'o corretor não confirmou o contato com o lead',\n  saida_falhou: 'uma mensagem da fila não pôde ser enviada',\n  limite_ia_total: 'a IA atingiu o limite diário de respostas',\n  vigia_sem_dono: 'vigia: atendimento sem corretor responsável',\n  vigia_saida_parada: 'vigia: fila de envio parada',\n  vigia_erros_15min: 'vigia: erros recentes nos fluxos',\n  vigia_aviso_falhou_15min: 'vigia: falha no aviso do banco ao n8n',\n};\nconst ALERTA_PADRAO = 'alerta do atendimento de leads';\n\nfunction semMais(para) {\n  return String(para).replace(/^\\+/, '');\n}\n\nfunction corpoTexto(para, texto) {\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to: semMais(para), type: 'text', text: { body: texto } };\n}\n\nfunction corpoTemplate(para, nome, idioma, parametros, botoes) {\n  const components = [];\n  if (parametros && parametros.length) {\n    components.push({ type: 'body', parameters: parametros.map((t) => ({ type: 'text', text: String(t) })) });\n  }\n  (botoes || []).forEach((payload, i) => {\n    components.push({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload }] });\n  });\n  const template = { name: nome, language: { code: idioma } };\n  if (components.length) template.components = components;\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to: semMais(para), type: 'template', template };\n}\n\n// Variável de template da Meta: uma linha só (sem \\n, \\t nem 4+ espaços), até 200 caracteres; vazio vira \"—\".\nfunction limpar(v) {\n  if (v === null || v === undefined || typeof v === 'object') return TRACO;\n  const t = String(v).replace(/\\s+/g, ' ').trim().slice(0, 200);\n  return t === '' ? TRACO : t;\n}\n\nconst tem = (v) => limpar(v) !== TRACO;\nconst plural = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;\n\nfunction fraseInteresse(i) {\n  const o = i && typeof i === 'object' && !Array.isArray(i) ? i : {};\n  const partes = [];\n  const tipo = tem(o.imovel) ? o.imovel : o.tipo;\n  if (tem(tipo)) partes.push(limpar(tipo));\n  if (tem(o.empreendimento)) partes.push(limpar(o.empreendimento));\n  if (tem(o.dormitorios)) partes.push(plural(limpar(o.dormitorios), 'dormitório', 'dormitórios'));\n  if (tem(o.regiao)) {\n    const r = limpar(o.regiao);\n    partes.push(/^(d[aeo]s?)\\s/i.test(r) ? `região ${r}` : `região de ${r}`);\n  }\n  if (!partes.length) return 'Interesse ainda não informado';\n  const [primeira, ...resto] = partes;\n  return [primeira.charAt(0).toUpperCase() + primeira.slice(1), ...resto].join(', ');\n}\n\nfunction prazoLegivel(s) {\n  const n = Number(s);\n  if (s === null || s === undefined || s === '' || !Number.isFinite(n) || n <= 0) return TRACO;\n  return n < 60 ? plural(Math.round(n), 'segundo', 'segundos') : plural(Math.round(n / 60), 'minuto', 'minutos');\n}\n\nfunction detalheAlerta(p) {\n  if (tem(p.ciclo)) return `ciclo ${limpar(p.ciclo)}`;\n  if (tem(p.limite)) return `limite de ${limpar(p.limite)} por dia`;\n  if (tem(p.quantidade)) return plural(limpar(p.quantidade), 'ocorrência', 'ocorrências');\n  return TRACO;\n}\n\nfunction valorDe(chave, p) {\n  switch (chave) {\n    case 'interesse': return fraseInteresse(p.interesse);\n    case 'origem': return Object.prototype.hasOwnProperty.call(ORIGENS, p.origem) ? ORIGENS[p.origem] : limpar(p.origem);\n    case 'prazo_s': return prazoLegivel(p.prazo_s);\n    case 'tipo': return Object.prototype.hasOwnProperty.call(ALERTAS, p.tipo) ? ALERTAS[p.tipo] : ALERTA_PADRAO;\n    case 'detalhe': return detalheAlerta(p);\n    default: return limpar(p[chave]);\n  }\n}\n\n// linha = uma linha de atend_saida. Devolve {corpo} para enviar ou {erro} (a linha é marcada como falha, sem envio).\nfunction montarSaida(linha, templates) {\n  if (!linha || typeof linha !== 'object') return { erro: 'sem_conteudo' };\n  const texto = typeof linha.texto === 'string' && linha.texto.trim() !== '' ? linha.texto : null;\n  const nome = typeof linha.template === 'string' ? linha.template : null;\n  if (!texto && !nome) return { erro: 'sem_conteudo' };\n  if (!linha.destino || typeof linha.destino !== 'string') return { erro: 'sem_destino' };\n  if (texto) return { corpo: corpoTexto(linha.destino, texto) };\n  if (!templates || !Object.prototype.hasOwnProperty.call(templates, nome)) return { erro: 'template_desconhecido' };\n  const t = templates[nome];\n  const p = linha.parametros && typeof linha.parametros === 'object' && !Array.isArray(linha.parametros) ? linha.parametros : {};\n  let botoes;\n  if (t.botoes && t.botoes.length) {\n    if (!tem(p.convite_id)) return { erro: 'parametros_invalidos' };\n    botoes = t.botoes.map((b) => b.payload_de.replace('{convite_id}', limpar(p.convite_id)));\n  }\n  const valores = t.parametros.map((chave) => valorDe(chave, p));\n  return { corpo: corpoTemplate(linha.destino, t.nome_meta, t.idioma, valores, botoes) };\n}\n\n// montado = saída de montarSaida + id/tentativas da linha; resposta = corpo devolvido pela 360dialog (ou o item de erro).\n// Devolve os valores de atend_saida_marcar. O erro é curto e nunca leva texto da resposta (poderia ter telefone).\nfunction resultadoEnvio(montado, resposta) {\n  const m = montado || {};\n  const base = { id: m.id, tentativas: m.tentativas };\n  if (m.erro) return { ...base, ok: false, erro: m.erro, wa_message_id: null };\n  const msg = resposta && Array.isArray(resposta.messages) ? resposta.messages[0] : null;\n  const id = msg && typeof msg.id === 'string' && msg.id !== '' ? msg.id : null;\n  if (id) return { ...base, ok: true, erro: null, wa_message_id: id };\n  const http = resposta && resposta.error ? String(resposta.error.httpCode ?? resposta.error.status ?? '') : '';\n  return { ...base, ok: false, erro: /^\\d{3}$/.test(http) ? `envio_falhou_http_${http}` : 'envio_falhou', wa_message_id: null };\n}\n\n// Uma linha da fila por volta do laço. Só id, tentativa e corpo seguem adiante (o corpo já leva o destino).\nconst linha = $input.first().json;\nconst templates = {\"convite_corretor\":{\"nome_meta\":\"convite_corretor_v1\",\"idioma\":\"pt_BR\",\"parametros\":[\"interesse\",\"origem\",\"prazo_s\"],\"botoes\":[{\"tipo\":\"quick_reply\",\"payload_de\":\"aceitar:{convite_id}\"},{\"tipo\":\"quick_reply\",\"payload_de\":\"recusar:{convite_id}\"}]},\"alerta_gestor\":{\"nome_meta\":\"alerta_gestor_v1\",\"idioma\":\"pt_BR\",\"parametros\":[\"tipo\",\"detalhe\"]},\"aviso_corretor\":{\"nome_meta\":\"aviso_corretor_v1\",\"idioma\":\"pt_BR\",\"parametros\":[\"primeiro_nome\"]},\"abertura_lead_form\":{\"nome_meta\":\"abertura_lead_form_v1\",\"idioma\":\"pt_BR\",\"parametros\":[\"nome\"]}};\nreturn [{ json: { id: linha.id, tentativas: linha.tentativas, ...montarSaida(linha, templates) }, pairedItem: { item: 0 } }];"
+      },
+      "id": "f1e6b308-d202-4b17-b418-0148a8f2060c",
+      "name": "Montar saída",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dc38b5dd-1471-455e-8a89-406de9d21ca7",
+              "leftValue": "={{ !!$json.corpo }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "84c1f462-4e38-4165-ae77-ce9b37c2b207",
+      "name": "Tem corpo para enviar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1820,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://waba-v2.360dialog.io/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Montar saída').first().json.corpo) }}",
+        "options": {}
+      },
+      "id": "8a0ce842-d10f-4995-9144-5ca93c969edf",
+      "name": "Enviar pela 360dialog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fila de saída (atend_saida_pegar) -> corpo da 360dialog. Puro, sem dependência: as duas funções de corpo abaixo são\n// cópia de lib/whatsapp.js (um nó Code só recebe uma lib); saida.test.mjs confere que as cópias não divergem.\nconst TRACO = '—';\nconst ORIGENS = { whatsapp: 'WhatsApp', form: 'formulário do site', meta: 'anúncio da Meta', google: 'anúncio do Google' };\nconst ALERTAS = {\n  ciclo_sem_aceite: 'nenhum corretor aceitou o lead neste ciclo',\n  sem_aceite_repetido: 'nenhum corretor aceitou o lead mesmo depois de novos ciclos',\n  nao_confirmou: 'o corretor não confirmou o contato com o lead',\n  saida_falhou: 'uma mensagem da fila não pôde ser enviada',\n  limite_ia_total: 'a IA atingiu o limite diário de respostas',\n  vigia_sem_dono: 'vigia: atendimento sem corretor responsável',\n  vigia_saida_parada: 'vigia: fila de envio parada',\n  vigia_erros_15min: 'vigia: erros recentes nos fluxos',\n  vigia_aviso_falhou_15min: 'vigia: falha no aviso do banco ao n8n',\n};\nconst ALERTA_PADRAO = 'alerta do atendimento de leads';\n\nfunction semMais(para) {\n  return String(para).replace(/^\\+/, '');\n}\n\nfunction corpoTexto(para, texto) {\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to: semMais(para), type: 'text', text: { body: texto } };\n}\n\nfunction corpoTemplate(para, nome, idioma, parametros, botoes) {\n  const components = [];\n  if (parametros && parametros.length) {\n    components.push({ type: 'body', parameters: parametros.map((t) => ({ type: 'text', text: String(t) })) });\n  }\n  (botoes || []).forEach((payload, i) => {\n    components.push({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload }] });\n  });\n  const template = { name: nome, language: { code: idioma } };\n  if (components.length) template.components = components;\n  return { messaging_product: 'whatsapp', recipient_type: 'individual', to: semMais(para), type: 'template', template };\n}\n\n// Variável de template da Meta: uma linha só (sem \\n, \\t nem 4+ espaços), até 200 caracteres; vazio vira \"—\".\nfunction limpar(v) {\n  if (v === null || v === undefined || typeof v === 'object') return TRACO;\n  const t = String(v).replace(/\\s+/g, ' ').trim().slice(0, 200);\n  return t === '' ? TRACO : t;\n}\n\nconst tem = (v) => limpar(v) !== TRACO;\nconst plural = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;\n\nfunction fraseInteresse(i) {\n  const o = i && typeof i === 'object' && !Array.isArray(i) ? i : {};\n  const partes = [];\n  const tipo = tem(o.imovel) ? o.imovel : o.tipo;\n  if (tem(tipo)) partes.push(limpar(tipo));\n  if (tem(o.empreendimento)) partes.push(limpar(o.empreendimento));\n  if (tem(o.dormitorios)) partes.push(plural(limpar(o.dormitorios), 'dormitório', 'dormitórios'));\n  if (tem(o.regiao)) {\n    const r = limpar(o.regiao);\n    partes.push(/^(d[aeo]s?)\\s/i.test(r) ? `região ${r}` : `região de ${r}`);\n  }\n  if (!partes.length) return 'Interesse ainda não informado';\n  const [primeira, ...resto] = partes;\n  return [primeira.charAt(0).toUpperCase() + primeira.slice(1), ...resto].join(', ');\n}\n\nfunction prazoLegivel(s) {\n  const n = Number(s);\n  if (s === null || s === undefined || s === '' || !Number.isFinite(n) || n <= 0) return TRACO;\n  return n < 60 ? plural(Math.round(n), 'segundo', 'segundos') : plural(Math.round(n / 60), 'minuto', 'minutos');\n}\n\nfunction detalheAlerta(p) {\n  if (tem(p.ciclo)) return `ciclo ${limpar(p.ciclo)}`;\n  if (tem(p.limite)) return `limite de ${limpar(p.limite)} por dia`;\n  if (tem(p.quantidade)) return plural(limpar(p.quantidade), 'ocorrência', 'ocorrências');\n  return TRACO;\n}\n\nfunction valorDe(chave, p) {\n  switch (chave) {\n    case 'interesse': return fraseInteresse(p.interesse);\n    case 'origem': return Object.prototype.hasOwnProperty.call(ORIGENS, p.origem) ? ORIGENS[p.origem] : limpar(p.origem);\n    case 'prazo_s': return prazoLegivel(p.prazo_s);\n    case 'tipo': return Object.prototype.hasOwnProperty.call(ALERTAS, p.tipo) ? ALERTAS[p.tipo] : ALERTA_PADRAO;\n    case 'detalhe': return detalheAlerta(p);\n    default: return limpar(p[chave]);\n  }\n}\n\n// linha = uma linha de atend_saida. Devolve {corpo} para enviar ou {erro} (a linha é marcada como falha, sem envio).\nfunction montarSaida(linha, templates) {\n  if (!linha || typeof linha !== 'object') return { erro: 'sem_conteudo' };\n  const texto = typeof linha.texto === 'string' && linha.texto.trim() !== '' ? linha.texto : null;\n  const nome = typeof linha.template === 'string' ? linha.template : null;\n  if (!texto && !nome) return { erro: 'sem_conteudo' };\n  if (!linha.destino || typeof linha.destino !== 'string') return { erro: 'sem_destino' };\n  if (texto) return { corpo: corpoTexto(linha.destino, texto) };\n  if (!templates || !Object.prototype.hasOwnProperty.call(templates, nome)) return { erro: 'template_desconhecido' };\n  const t = templates[nome];\n  const p = linha.parametros && typeof linha.parametros === 'object' && !Array.isArray(linha.parametros) ? linha.parametros : {};\n  let botoes;\n  if (t.botoes && t.botoes.length) {\n    if (!tem(p.convite_id)) return { erro: 'parametros_invalidos' };\n    botoes = t.botoes.map((b) => b.payload_de.replace('{convite_id}', limpar(p.convite_id)));\n  }\n  const valores = t.parametros.map((chave) => valorDe(chave, p));\n  return { corpo: corpoTemplate(linha.destino, t.nome_meta, t.idioma, valores, botoes) };\n}\n\n// montado = saída de montarSaida + id/tentativas da linha; resposta = corpo devolvido pela 360dialog (ou o item de erro).\n// Devolve os valores de atend_saida_marcar. O erro é curto e nunca leva texto da resposta (poderia ter telefone).\nfunction resultadoEnvio(montado, resposta) {\n  const m = montado || {};\n  const base = { id: m.id, tentativas: m.tentativas };\n  if (m.erro) return { ...base, ok: false, erro: m.erro, wa_message_id: null };\n  const msg = resposta && Array.isArray(resposta.messages) ? resposta.messages[0] : null;\n  const id = msg && typeof msg.id === 'string' && msg.id !== '' ? msg.id : null;\n  if (id) return { ...base, ok: true, erro: null, wa_message_id: id };\n  const http = resposta && resposta.error ? String(resposta.error.httpCode ?? resposta.error.status ?? '') : '';\n  return { ...base, ok: false, erro: /^\\d{3}$/.test(http) ? `envio_falhou_http_${http}` : 'envio_falhou', wa_message_id: null };\n}\n\n// Vem do envio (resposta da 360dialog, ou item de erro) ou direto da montagem que falhou (sem corpo).\n// A linha da volta vem do \"Montar saída\"; o erro é um código curto, nunca o texto da resposta (poderia ter telefone).\nconst montado = $('Montar saída').first().json;\nconst resposta = $input.first().json;\nreturn [{ json: resultadoEnvio(montado, resposta), pairedItem: { item: 0 } }];"
+      },
+      "id": "6fe978e7-7e67-4658-9e8c-18f9006501c3",
+      "name": "Preparar marcação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_saida_marcar($1::bigint, $2::int, $3::boolean, $4, $5)",
+        "options": {
+          "queryReplacement": "={{ [$json.id, $json.tentativas, $json.ok, $json.erro ?? null, $json.wa_message_id ?? null] }}"
+        }
+      },
+      "id": "228bdd93-8f57-4890-95da-6b4050d2e052",
+      "name": "Marcar saída no banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2600,
+        320
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "0be71f4a-274f-490c-b946-161985ee6b5c",
+      "name": "Esperar 1 s entre envios",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        320
+      ],
+      "webhookId": "9fda9567-28d2-4267-b76f-2dbe58d8611d"
+    },
+    {
+      "parameters": {
+        "content": "## Limite da Meta\nUm envio de cada vez, 1 s entre um e outro (o resumo da tarefa não pede outra pausa). Número novo alcança só 250 pessoas por dia fora da janela de 24 h no começo.",
+        "height": 120,
+        "width": 360
+      },
+      "id": "cf2a4017-c897-4259-859a-23f69fe0b8d1",
+      "name": "Nota: um envio por vez",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Receber aviso do banco": {
+      "main": [
+        [
+          {
+            "node": "Conferir assinatura do banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir assinatura do banco": {
+      "main": [
+        [
+          {
+            "node": "Assinatura confere?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinatura confere?": {
+      "main": [
+        [
+          {
+            "node": "Responder 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder 200": {
+      "main": [
+        [
+          {
+            "node": "Pegar fila no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A cada 1 minuto": {
+      "main": [
+        [
+          {
+            "node": "Pegar fila no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pegar fila no banco": {
+      "main": [
+        [
+          {
+            "node": "Uma linha por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uma linha por vez": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Montar saída",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar saída": {
+      "main": [
+        [
+          {
+            "node": "Tem corpo para enviar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem corpo para enviar?": {
+      "main": [
+        [
+          {
+            "node": "Enviar pela 360dialog",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar marcação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar pela 360dialog": {
+      "main": [
+        [
+          {
+            "node": "Preparar marcação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar marcação": {
+      "main": [
+        [
+          {
+            "node": "Marcar saída no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar saída no banco": {
+      "main": [
+        [
+          {
+            "node": "Esperar 1 s entre envios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 1 s entre envios": {
+      "main": [
+        [
+          {
+            "node": "Uma linha por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}
