@@ -134,7 +134,7 @@
         "operation": "executeQuery",
         "query": "select * from public.atend_saida_pegar($1)",
         "options": {
-          "queryReplacement": "={{ [5] }}"
+          "queryReplacement": "={{ [4] }}"
         }
       },
       "id": "ab531593-d381-47e5-8b2b-ec682b1317d2",
@@ -149,7 +149,8 @@
         "postgres": {
           "name": "Espontone | Banco (n8n_atend)"
         }
-      }
+      },
+      "executeOnce": true
     },
     {
       "parameters": {
@@ -289,14 +290,14 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2860,
+        2990,
         320
       ],
       "webhookId": "9fda9567-28d2-4267-b76f-2dbe58d8611d"
     },
     {
       "parameters": {
-        "content": "## Um envio por vez\nLote de 5 linhas, 1 s entre envios, timeout de 10 s e sem retry no n8n (o banco reenfileira até 3 tentativas), para o lote caber em 1 minuto: a varredura devolve à fila linha \"enviando\" há mais que isso. Ao fim do lote volta a pegar até a fila esvaziar. Número novo alcança só 250 pessoas por dia fora da janela de 24 h no começo.",
+        "content": "## Um envio por vez\nLote de 4 linhas, 1 s entre envios, timeout de 10 s e sem retry no n8n (o banco reenfileira até 3 tentativas), para o lote caber em 1 minuto: a varredura devolve à fila a linha \"enviando\" há mais que isso. Ao fim do lote, só se nenhuma linha falhou, pega a fila de novo (uma vez) até esvaziar; se alguma falhou, para e o Schedule de 1 min retoma, para não gastar as tentativas numa queda curta da 360dialog. Número novo alcança só 250 pessoas por dia fora da janela de 24 h no começo.",
         "height": 120,
         "width": 360
       },
@@ -307,6 +308,32 @@
       "position": [
         1300,
         120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:saida}}\n\n// Depois do envio e do marcar: guarda só se a linha deu certo (o item do marcar não traz isso).\nreturn [{ json: resultadoDaLinha($('Preparar marcação').first().json, $input.first().json), pairedItem: { item: 0 } }];"
+      },
+      "id": "e2d97b66-55b4-4649-8d94-1f856328a58a",
+      "name": "Guardar resultado da linha",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2730,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:saida}}\n\n// Fim do lote (um item por linha). No máximo 1 item sai: o Pegar roda uma vez. Se alguma linha falhou, nada sai e o Schedule de 1 min retoma.\nreturn drenarDeNovo($input.all().map((i) => i.json)) ? [{ json: { drenar: true } }] : [];"
+      },
+      "id": "06ac0654-7eba-4e4c-a831-96354a1070f2",
+      "name": "Drenar de novo?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        520
       ]
     }
   ],
@@ -388,7 +415,7 @@
       "main": [
         [
           {
-            "node": "Pegar fila no banco",
+            "node": "Drenar de novo?",
             "type": "main",
             "index": 0
           }
@@ -457,7 +484,7 @@
       "main": [
         [
           {
-            "node": "Esperar 1 s entre envios",
+            "node": "Guardar resultado da linha",
             "type": "main",
             "index": 0
           }
@@ -469,6 +496,28 @@
         [
           {
             "node": "Uma linha por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar resultado da linha": {
+      "main": [
+        [
+          {
+            "node": "Esperar 1 s entre envios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drenar de novo?": {
+      "main": [
+        [
+          {
+            "node": "Pegar fila no banco",
             "type": "main",
             "index": 0
           }

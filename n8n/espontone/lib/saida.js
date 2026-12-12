@@ -127,4 +127,14 @@ function resultadoEnvio(montado, resposta) {
   return { ...base, ok: false, erro: /^\d{3}$/.test(http) ? `envio_falhou_http_${http}` : 'envio_falhou', wa_message_id: null };
 }
 
-module.exports = { montarSaida, resultadoEnvio, fraseInteresse };
+// Resultado de uma linha para o fim do lote: ok só se o envio deu certo e o marcar não deu erro.
+function resultadoDaLinha(prep, marcar) {
+  return { ok: !!(prep && prep.ok === true) && !(marcar && marcar.error) };
+}
+
+// Fim do lote: pegar a fila de novo só se há itens e nenhum envio falhou (falha espera o Schedule de 1 min).
+function drenarDeNovo(itens) {
+  return Array.isArray(itens) && itens.length > 0 && itens.every((i) => i && i.ok === true);
+}
+
+module.exports = { montarSaida, resultadoEnvio, fraseInteresse, resultadoDaLinha, drenarDeNovo };

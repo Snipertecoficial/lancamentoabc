@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
-const { montarSaida, resultadoEnvio, fraseInteresse } = require('../lib/saida.js');
+const { montarSaida, resultadoEnvio, fraseInteresse, resultadoDaLinha, drenarDeNovo } = require('../lib/saida.js');
 const wa = require('../lib/whatsapp.js');
 const templates = JSON.parse(readFileSync(join(raiz, 'templates.json'), 'utf8'));
 
@@ -209,4 +209,14 @@ test('documento e templates: sem preço, sem "Landscape", sem tom promocional, s
   assert.match(corpoNoDoc('convite_corretor'), /Observação: \{\{4\}\}\./);
   for (const nome of Object.keys(templates)) assert.ok(doc.includes(`\`${templates[nome].nome_meta}\``));
   for (const aviso of [/recategori/i, /24 h/, /250/]) assert.match(doc, aviso);
+});
+
+test('resultadoDaLinha e drenarDeNovo (decisão de pegar a fila de novo)', () => {
+  assert.deepEqual(resultadoDaLinha({ ok: true }, {}), { ok: true });
+  assert.deepEqual(resultadoDaLinha({ ok: true }, { error: {} }), { ok: false });
+  assert.deepEqual(resultadoDaLinha(null, {}), { ok: false });
+  assert.equal(drenarDeNovo([{ ok: true }, { ok: true }]), true);
+  assert.equal(drenarDeNovo([{ ok: true }, { ok: false }]), false);
+  assert.equal(drenarDeNovo([]), false);
+  assert.equal(drenarDeNovo(null), false);
 });

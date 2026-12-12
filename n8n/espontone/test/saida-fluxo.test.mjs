@@ -78,14 +78,14 @@ test('assinatura falsa responde 401 e para; verdadeira responde 200 e pega a fil
   assert.ok(!alcance(r401).has(pegar.name));
 });
 
-test('schedule de 1 minuto (rede de segurança) também pega a fila; pegar(5) por uma query só', () => {
+test('schedule de 1 minuto (rede de segurança) também pega a fila; pegar(4) por uma query só', () => {
   const s = nos.filter((n) => n.type === 'n8n-nodes-base.scheduleTrigger');
   assert.equal(s.length, 1);
   assert.deepEqual(s[0].parameters.rule.interval, [{ field: 'minutes', minutesInterval: 1 }]);
   const pegar = chama('atend_saida_pegar');
   assert.equal(pegar.length, 1);
   assert.equal(pegar[0].parameters.query, 'select * from public.atend_saida_pegar($1)');
-  assert.match(pegar[0].parameters.options.queryReplacement, /\[\s*5\s*\]/);
+  assert.match(pegar[0].parameters.options.queryReplacement, /\[\s*4\s*\]/);
   assert.deepEqual(destinos(s[0].name, 0), [pegar[0].name]);
   assert.deepEqual(destinos(pegar[0].name, 0), [LOOP]);
 });
@@ -95,14 +95,16 @@ test('laço de 1 em 1; cada linha: montar -> (tem corpo? enviar) -> preparar mar
   const loop = por(LOOP);
   assert.equal(loop.type, 'n8n-nodes-base.splitInBatches');
   assert.equal(loop.parameters.batchSize, 1);
-  assert.deepEqual(destinos(LOOP, 0), ['Pegar fila no banco'], 'fim do lote volta a pegar (drena a fila)');
+  assert.deepEqual(destinos(LOOP, 0), ['Drenar de novo?'], 'fim do lote passa pela decisão de drenar');
+  assert.deepEqual(destinos('Drenar de novo?', 0), ['Pegar fila no banco']);
   assert.deepEqual(destinos(LOOP, 1), ['Montar saída']);
   assert.deepEqual(destinos('Montar saída', 0), ['Tem corpo para enviar?']);
   assert.deepEqual(destinos('Tem corpo para enviar?', 0), ['Enviar pela 360dialog']);
   assert.deepEqual(destinos('Tem corpo para enviar?', 1), ['Preparar marcação']);
   assert.deepEqual(destinos('Enviar pela 360dialog', 0), ['Preparar marcação']);
   assert.deepEqual(destinos('Preparar marcação', 0), ['Marcar saída no banco']);
-  assert.deepEqual(destinos('Marcar saída no banco', 0), ['Esperar 1 s entre envios']);
+  assert.deepEqual(destinos('Marcar saída no banco', 0), ['Guardar resultado da linha']);
+  assert.deepEqual(destinos('Guardar resultado da linha', 0), ['Esperar 1 s entre envios']);
   assert.deepEqual(destinos('Esperar 1 s entre envios', 0), [LOOP]);
   const w = por('Esperar 1 s entre envios');
   assert.equal(w.type, 'n8n-nodes-base.wait');
@@ -184,7 +186,9 @@ test('o envio tem timeout de 10 s e o pior caso do lote cabe na janela de 60 s d
   const tentativas = h.retryOnFail ? h.maxTries : 1;
   const espera = h.retryOnFail ? h.waitBetweenTries * (tentativas - 1) : 0;
   const pausa = por('Esperar 1 s entre envios').parameters.amount * 1000;
-  const piorLinhaMs = h.parameters.options.timeout * tentativas + espera + pausa + 500;
+  const folgaMs = 500; // Postgres do marcar e o resto do n8n
+  const marcarMs = 500;
+  const piorLinhaMs = h.parameters.options.timeout * tentativas + espera + pausa + folgaMs + marcarMs;
   assert.equal(h.parameters.options.timeout, 10000);
   assert.ok(lote * piorLinhaMs < 60000, `lote ${lote} x ${piorLinhaMs} ms = ${lote * piorLinhaMs} ms (limite 60000)`);
 });
@@ -192,6 +196,26 @@ test('o envio tem timeout de 10 s e o pior caso do lote cabe na janela de 60 s d
 test('drenar a fila não vira laço infinito: pegar vazio não tem saída, e só o fim do laço volta a pegar', () => {
   const [pegar] = chama('atend_saida_pegar');
   const voltam = Object.entries(fluxo.connections).filter(([, c]) => c.main.flat().some((d) => d.node === pegar.name)).map(([n]) => n).sort();
-  assert.deepEqual(voltam, [LOOP, 'A cada 1 minuto', 'Responder 200'].sort());
+  assert.deepEqual(voltam, ['Drenar de novo?', 'A cada 1 minuto', 'Responder 200'].sort());
+  assert.equal(pegar.executeOnce, true, 'pegar roda uma vez por execução, não uma por item');
+  const dren = por('Drenar de novo?');
+  assert.equal(dren.type, 'n8n-nodes-base.code');
   assert.ok(!pegar.alwaysOutputData, 'pegar vazio não pode emitir item (senão o laço não termina)');
+});
+
+test('Guardar resultado da linha: guarda ok da linha e conta como falha se o marcar deu erro', () => {
+  const g = (prep, marcar) => rodar('Guardar resultado da linha', marcar, { 'Preparar marcação': prep })[0].json;
+  assert.deepEqual(g({ ok: true }, { atend_saida_marcar: null }), { ok: true });
+  assert.deepEqual(g({ ok: false }, { atend_saida_marcar: null }), { ok: false });
+  assert.deepEqual(g({ ok: true }, { error: { message: 'x' } }), { ok: false });
+});
+
+test('Drenar de novo?: lote todo ok -> 1 item; algum falhou ou vazio -> nenhum', () => {
+  const rodarN = (itens) => new Function('$input', por('Drenar de novo?').parameters.jsCode)({ all: () => itens.map((json) => ({ json })) });
+  assert.equal(rodarN([{ ok: true }, { ok: true }, { ok: true }, { ok: true }]).length, 1);
+  assert.equal(rodarN([{ ok: true }]).length, 1);
+  assert.deepEqual(rodarN([{ ok: true }, { ok: false }, { ok: true }]), []);
+  assert.deepEqual(rodarN([{ ok: false }]), []);
+  assert.deepEqual(rodarN([]), []);
+  assert.deepEqual(rodarN([{}]), []);
 });
