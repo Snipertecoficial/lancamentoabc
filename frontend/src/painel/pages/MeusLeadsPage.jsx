@@ -98,8 +98,7 @@ function Ocorrencias() {
   const q = useQuery({
     queryKey: ["atend_ocorrencias", "meus"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("atend_ocorrencias").select(`${OCORRENCIA_COLUMNS},atend_atendimentos!inner(env)`)
-        .eq("atend_atendimentos.env", "production").order("ocorrida_em", { ascending: false });
+      const { data, error } = await supabase.from("atend_ocorrencias").select(OCORRENCIA_COLUMNS).order("ocorrida_em", { ascending: false });
       if (error) throw error;
       return data || [];
     },

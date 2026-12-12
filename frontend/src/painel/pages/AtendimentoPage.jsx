@@ -183,7 +183,7 @@ function Comprovacao({ c, at, onDecidir }) {
             aviso="Rejeitar este print? Uma ocorrência será registrada para o corretor."
             pedeObs
             obsOpcional
-            obsLabel="Observação (opcional)"
+            obsLabel="Observação para o corretor (opcional)"
             onConfirm={(obs) => onDecidir(c.id, "rejeitada", false, obs)}
           />
           {podeRedistribuir && (
@@ -193,7 +193,7 @@ function Comprovacao({ c, at, onDecidir }) {
               aviso="Rejeitar este print e passar o lead para outro corretor? Uma ocorrência será registrada para o corretor."
               pedeObs
               obsOpcional
-              obsLabel="Observação (opcional)"
+              obsLabel="Observação para o corretor (opcional)"
               onConfirm={(obs) => onDecidir(c.id, "rejeitada", true, obs)}
             />
           )}

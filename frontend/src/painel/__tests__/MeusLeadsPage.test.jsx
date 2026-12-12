@@ -277,8 +277,9 @@ test("Minhas ocorrências: read-only list ordered by ocorrida_em desc", async ()
   await click(tab("Minhas ocorrências"));
   const q = mockQueries.find((x) => x.table === "atend_ocorrencias");
   expect(q.calls).toContainEqual(["order", "ocorrida_em", { ascending: false }]);
-  expect(q.calls.find((c) => c[0] === "select")[1]).toContain("atend_atendimentos!inner(env)");
-  expect(q.calls).toContainEqual(["eq", "atend_atendimentos.env", "production"]);
+  // No embed of atend_atendimentos: its RLS only shows the current owner, so an inner join would hide the
+  // occurrences of leads the broker was only invited to or lost (most of them).
+  expect(q.calls.find((c) => c[0] === "select")[1]).not.toContain("atend_atendimentos");
   expect(text()).toContain("Não mandou o print");
   expect(text()).toContain("Confirmada");
   expect(text()).toContain("10 min 00 s");
