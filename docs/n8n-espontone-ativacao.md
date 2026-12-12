@@ -36,8 +36,9 @@ No n8n: Credentials > Add credential. O nome precisa ser exatamente este:
 Nenhuma credencial "Vitallmente | …" pode ser escolhida em fluxo da Espontone.
 
 ## 3. Ligar as credenciais aos fluxos
-O mais fácil: depois de criar as 5 credenciais, avise o Claude. Ele reimporta os fluxos e o n8n liga cada nó pelo nome da credencial.
-Se preferir fazer à mão, abra cada nó com aviso vermelho e escolha a credencial `Espontone | …`:
+Faça à mão, nó a nó: abra cada nó com aviso vermelho e escolha a credencial `Espontone | …`.
+**Não reimporte os fluxos para ligar as credenciais.** Uma reimportação desfaz o que já foi acertado (configurações de privacidade dos 7 fluxos e o vínculo do 01 com o 03), cria fluxos com ids novos (a tabela acima fica errada) e, se um nome de credencial não bater, o n8n escolhe sozinho outra do mesmo tipo, que pode ser uma da Vitallmente. Confira nó por nó que nenhuma credencial "Vitallmente | …" ficou escolhida.
+Os pontos que merecem atenção:
 - **01 Entrada:** no nó "Receber webhook da 360dialog", volte Authentication para **Header Auth** e escolha `Espontone | Webhook 360dialog`. Hoje ele está em None, porque foi assim que a credencial da Vitallmente saiu.
 - **04 Saída:** o webhook "Receber aviso do banco" fica **sem** autenticação. É de propósito: o primeiro nó confere a assinatura do banco.
 
@@ -79,7 +80,8 @@ Teste só com números da equipe e, quando possível, primeiro pela Test URL ("L
 - **04 Saída:** depois de um lote, "Drenar de novo?" volta a pegar a fila só quando todos os envios deram certo. "Pegar" roda uma vez por lote, não uma vez por linha.
 - **01 → 03:** um print enviado por um corretor chega ao 03 com os campos `telefone_e164`, `midia_id`, `mime` e `wa_message_id`, e o 03 consegue ler a imagem baixada.
 - **05 Base:** ao enviar o formulário, a página mostra a mensagem do fluxo (recusa ou "salvo"), não um texto genérico de sucesso.
-- **02 Conversa:** a IA responde em até 3 partes e nunca fala preço.
+- **02 Conversa:** a IA responde em até 3 partes e nunca fala preço, inclusive valores só com números (por exemplo "450.000" ou "entrada de 20%"). O indicador "digitando" aparece no WhatsApp do lead antes de cada parte; se o corpo do pedido não for aceito pela 360dialog, o envio continua, só sem o indicador (ajustar o corpo do nó "Mostrar digitando").
+- **04 Saída, segundo lote:** deixe 5 ou mais linhas pendentes na fila e confira, numa única execução, que as 8 primeiras saem (o laço "Uma linha por vez" recebe o segundo lote). Se só 4 saírem e o resto ficar parado em `enviando`, o reset do laço não está valendo.
 
 ## 10. Cuidados depois de ligar
 - **Limite do número novo:** no começo, a Meta deixa falar com 250 pessoas por dia fora da janela de 24 h. Convites aos corretores e alertas aos gestores entram nessa conta.
