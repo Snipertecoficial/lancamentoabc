@@ -10,6 +10,7 @@ import { liveSection } from "../lib/live";
 import OriginBadge from "../OriginBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import ParaQueServe from "../ParaQueServe";
 
 export const LIVE_POLL_MS = 10000;
 const LIVE_COLUMNS = "id,started_at,last_event_at,origin,referrer_host,utm_campaign,keyword,device,lead_id,current_section";
@@ -106,6 +107,7 @@ export default function AoVivoPage() {
             ? `Quem mexeu na página nos últimos 5 minutos. Atualizado às ${updated}; confere de novo a cada 10 segundos.`
             : "Quem mexeu na página nos últimos 5 minutos."}
         </p>
+        <ParaQueServe tela="aoVivo" className="mt-1" />
       </header>
 
       {live.isError && (

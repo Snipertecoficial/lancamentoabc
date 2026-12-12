@@ -10,6 +10,7 @@ import { formatShortDateTimeBR } from "../lib/format";
 import { Panel, LoadError, Empty } from "./parts";
 import PeriodPicker from "./PeriodPicker";
 import { numberFmt } from "./kpis";
+import ParaQueServe from "../ParaQueServe";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 const control = `h-11 rounded-lg border border-white/10 bg-[#061224] px-3 text-[16px] text-[#E8EEF5] [color-scheme:dark] md:h-9 md:text-[13px] ${focusRing}`;
@@ -131,6 +132,7 @@ export default function OcorrenciasPage() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5">
       <h1 className="font-display text-[26px] font-semibold text-white">Ocorrências</h1>
+      <ParaQueServe tela="ocorrencias" className="-mt-3" />
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
         <PeriodPicker value={f} onChange={(v) => setF((p) => ({ ...p, period: v.period, from: v.from, to: v.to }))} />
         <select aria-label="Tipo" value={f.tipo} onChange={setFilter("tipo")} className={control}>

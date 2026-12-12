@@ -9,6 +9,7 @@ import { formatShortDateTimeBR } from "../lib/format";
 import { Panel, LoadError } from "./parts";
 import PeriodPicker from "./PeriodPicker";
 import { Resumo, numberFmt } from "./kpis";
+import ParaQueServe from "../ParaQueServe";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 const POLL = { refetchInterval: 20_000, refetchIntervalInBackground: false };
@@ -109,6 +110,7 @@ export default function OperacaoPage() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
       <h1 className="font-display text-[26px] font-semibold text-white">Visão geral</h1>
+      <ParaQueServe tela="operacao" className="-mt-3" />
       <PeriodPicker value={f} onChange={setF} />
       <Panel label="Indicadores" title="Indicadores">
         <Resumo resumo={resumo} />

@@ -7,6 +7,7 @@ import { Panel, LoadError, Empty } from "./parts";
 import { STATUS_LABEL, OCORRENCIA_LABEL, OCORRENCIA_STATUS_LABEL, formatDuracao, paresInteresse } from "../lib/atend";
 import { usePrint, PrintAviso } from "../PrintLink";
 import { formatPhoneBR, formatShortDateTimeBR, waLink } from "../lib/format";
+import ParaQueServe from "../ParaQueServe";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 const HISTORICO = ["concluido", "encerrado_auto"];
@@ -167,6 +168,7 @@ export default function MeusLeadsPage() {
   return (
     <div className="mx-auto w-full max-w-2xl">
       <h1 className="font-display text-[26px] font-semibold text-white">Meus leads</h1>
+      <ParaQueServe tela="meusLeads" className="mt-1" />
       <div role="tablist" aria-label="Meus leads" className="mt-4 flex gap-1 overflow-x-auto pb-1">
         {TABS.map((t) => (
           <button

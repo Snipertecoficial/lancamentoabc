@@ -14,6 +14,7 @@ import { Segmented, periodText } from "./LeadsPage";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import ParaQueServe from "../ParaQueServe";
 
 const CHUNK = 1000;
 const CAMPAIGN_LIMIT = 200;
@@ -267,6 +268,7 @@ export default function FunilPage() {
         <div className="min-w-0">
           <h1 className="sr-only font-display text-[30px] font-semibold leading-tight tracking-tight text-white lg:not-sr-only lg:text-[34px]">Funil & Campanhas</h1>
           <p className="text-[14px] text-[#B8BEC5] lg:mt-1">{`${periodText(f, range)}${originText}, dados de ${envLabel}.`}</p>
+          <ParaQueServe tela="funil" className="mt-1" />
         </div>
         <button
           ref={sheetTrigger}

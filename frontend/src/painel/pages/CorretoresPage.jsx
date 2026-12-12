@@ -10,6 +10,7 @@ import { STATUS_LABEL, traduzirErro } from "../lib/atend";
 import { formatShortDateTimeBR } from "../lib/format";
 import { Panel, LoadError, Empty } from "./parts";
 import ContasAcesso from "./ContasAcesso";
+import ParaQueServe from "../ParaQueServe";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 const control = `h-11 w-full rounded-lg border bg-[#061224] px-3 text-[16px] text-[#E8EEF5] md:h-9 md:text-[13px] ${focusRing}`;
@@ -250,6 +251,7 @@ export default function CorretoresPage() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5 pb-8">
       <h1 className="font-display text-[26px] font-semibold text-white">Corretores</h1>
+      <ParaQueServe tela="corretores" className="-mt-3" />
       {aviso && (
         <div role="alert" data-testid="aviso-acao" className="flex items-start justify-between gap-3 rounded-lg border border-[#F0A8A8]/30 bg-[#F0A8A8]/10 px-3 py-2 text-[14px] text-[#F0A8A8]">
           <p className="min-w-0 break-words">{aviso}</p>

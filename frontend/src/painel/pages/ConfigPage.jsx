@@ -5,6 +5,7 @@ import HorarioEditor from "../HorarioEditor";
 import { erroHorario } from "../lib/horario";
 import { traduzirErro } from "../lib/atend";
 import { Panel, LoadError } from "./parts";
+import ParaQueServe from "../ParaQueServe";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 const control = `h-11 w-full rounded-lg border bg-[#061224] px-3 text-[16px] text-[#E8EEF5] md:h-9 md:text-[13px] ${focusRing}`;
@@ -185,6 +186,7 @@ export default function ConfigPage() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5 pb-8">
       <h1 className="font-display text-[26px] font-semibold text-white">Configuração</h1>
+      <ParaQueServe tela="config" className="-mt-3" />
       {aviso && (
         <div
           role={aviso.ok ? "status" : "alert"} data-testid="aviso-acao"

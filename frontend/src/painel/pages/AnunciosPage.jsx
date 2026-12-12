@@ -10,6 +10,7 @@ import AdsManager from "./AdsManager";
 import { Segmented, periodText } from "./LeadsPage";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import ParaQueServe from "../ParaQueServe";
 
 const CHUNK = 1000;
 const KEYWORD_LIMIT = 100;
@@ -276,6 +277,7 @@ export default function AnunciosPage() {
             {`${rangeText(f, range)}, Google Ads e leads de produção.`}
             {env !== "production" && <span className="text-[#E9CF93]"> Esta tela sempre mostra produção.</span>}
           </p>
+          <ParaQueServe tela="anuncios" className="mt-1" />
         </div>
         <SyncStatus q={syncQ} />
       </header>

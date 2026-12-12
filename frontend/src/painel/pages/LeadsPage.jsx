@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import ParaQueServe from "../ParaQueServe";
 
 const PAGE_SIZE = 50;
 const CHUNK = 1000;
@@ -484,6 +485,7 @@ export default function LeadsPage() {
           {/* Below lg the top bar already names the page. */}
           <h1 className="sr-only font-display text-[30px] font-semibold leading-tight tracking-tight text-white lg:not-sr-only lg:text-[34px]">Leads</h1>
           <p className="text-[14px] text-[#B8BEC5] lg:mt-1">{periodText(f, range)}, dados de {envLabel}.</p>
+          <ParaQueServe tela="leads" className="mt-1" />
         </div>
         <button
           ref={sheetTrigger}

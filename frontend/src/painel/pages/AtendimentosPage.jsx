@@ -10,6 +10,7 @@ import { formatShortDateTimeBR } from "../lib/format";
 import { Button } from "@/components/ui/button";
 import { Panel, LoadError, Empty } from "./parts";
 import PeriodPicker from "./PeriodPicker";
+import ParaQueServe from "../ParaQueServe";
 
 const PAGE_SIZE = 50;
 const COLUMNS = "id,status,origem,entrada_em,aceito_em,comprovado_em,prioritario,corretor:atend_corretores!corretor_id(nome)";
@@ -129,6 +130,7 @@ export default function AtendimentosPage() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
       <h1 className="font-display text-[26px] font-semibold text-white">Atendimentos</h1>
+      <ParaQueServe tela="atendimentos" className="-mt-3" />
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
         <PeriodPicker value={f} onChange={setPeriod} />
         <select aria-label="Status" value={f.status} onChange={(e) => setFilter("status", e.target.value)} className={control}>

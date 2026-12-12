@@ -4,6 +4,7 @@ import { supabase } from "../supabase";
 import { traduzirErro } from "../lib/atend";
 import { formatDateBR } from "../lib/format";
 import { Panel, LoadError, Empty } from "./parts";
+import ParaQueServe from "../ParaQueServe";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 const btnPrimary = `inline-flex h-11 items-center justify-center rounded-lg bg-[#7DB4E8] px-4 text-[14px] font-medium text-[#061224] transition-colors hover:bg-[#9CC6EE] disabled:cursor-not-allowed disabled:opacity-50 md:h-9 ${focusRing}`;
@@ -156,6 +157,7 @@ export default function ConhecimentoPage() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5 pb-8">
       <h1 className="font-display text-[26px] font-semibold text-white">Conhecimento</h1>
+      <ParaQueServe tela="conhecimento" className="-mt-3" />
       {aviso && (
         <div
           role={aviso.ok ? "status" : "alert"} data-testid="aviso-acao"
