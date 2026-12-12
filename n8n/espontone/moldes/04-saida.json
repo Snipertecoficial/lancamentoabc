@@ -134,7 +134,7 @@
         "operation": "executeQuery",
         "query": "select * from public.atend_saida_pegar($1)",
         "options": {
-          "queryReplacement": "={{ [20] }}"
+          "queryReplacement": "={{ [5] }}"
         }
       },
       "id": "ab531593-d381-47e5-8b2b-ec682b1317d2",
@@ -221,7 +221,9 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($('Montar saída').first().json.corpo) }}",
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       },
       "id": "8a0ce842-d10f-4995-9144-5ca93c969edf",
       "name": "Enviar pela 360dialog",
@@ -236,9 +238,7 @@
           "name": "Espontone | 360dialog"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
+      "retryOnFail": false,
       "onError": "continueRegularOutput"
     },
     {
@@ -296,7 +296,7 @@
     },
     {
       "parameters": {
-        "content": "## Limite da Meta\nUm envio de cada vez, 1 s entre um e outro (o resumo da tarefa não pede outra pausa). Número novo alcança só 250 pessoas por dia fora da janela de 24 h no começo.",
+        "content": "## Um envio por vez\nLote de 5 linhas, 1 s entre envios, timeout de 10 s e sem retry no n8n (o banco reenfileira até 3 tentativas), para o lote caber em 1 minuto: a varredura devolve à fila linha \"enviando\" há mais que isso. Ao fim do lote volta a pegar até a fila esvaziar. Número novo alcança só 250 pessoas por dia fora da janela de 24 h no começo.",
         "height": 120,
         "width": 360
       },
@@ -386,7 +386,13 @@
     },
     "Uma linha por vez": {
       "main": [
-        [],
+        [
+          {
+            "node": "Pegar fila no banco",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Montar saída",

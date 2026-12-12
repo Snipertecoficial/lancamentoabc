@@ -46,26 +46,33 @@ function limpar(v) {
 const tem = (v) => limpar(v) !== TRACO;
 const plural = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;
 
+// Chaves reais do extrator (lib/interesse.js): objetivo, dormitorios, regiao. Empreendimento não entra (nada de nome antes do aceite).
 function fraseInteresse(i) {
   const o = i && typeof i === 'object' && !Array.isArray(i) ? i : {};
   const partes = [];
-  const tipo = tem(o.imovel) ? o.imovel : o.tipo;
-  if (tem(tipo)) partes.push(limpar(tipo));
-  if (tem(o.empreendimento)) partes.push(limpar(o.empreendimento));
-  if (tem(o.dormitorios)) partes.push(plural(limpar(o.dormitorios), 'dormitório', 'dormitórios'));
-  if (tem(o.regiao)) {
-    const r = limpar(o.regiao);
-    partes.push(/^(d[aeo]s?)\s/i.test(r) ? `região ${r}` : `região de ${r}`);
+  if (tem(o.objetivo)) {
+    const v = limpar(o.objetivo);
+    partes.push(v.charAt(0).toUpperCase() + v.slice(1));
   }
+  if (tem(o.dormitorios)) partes.push(plural(limpar(o.dormitorios), 'dormitório', 'dormitórios'));
+  if (tem(o.regiao)) partes.push(`região: ${limpar(o.regiao)}`);
   if (!partes.length) return 'Interesse ainda não informado';
   const [primeira, ...resto] = partes;
   return [primeira.charAt(0).toUpperCase() + primeira.slice(1), ...resto].join(', ');
 }
 
+// O convite sempre fala em segundos (o prazo de aceite é curto).
 function prazoLegivel(s) {
   const n = Number(s);
   if (s === null || s === undefined || s === '' || !Number.isFinite(n) || n <= 0) return TRACO;
-  return n < 60 ? plural(Math.round(n), 'segundo', 'segundos') : plural(Math.round(n / 60), 'minuto', 'minutos');
+  return plural(Math.round(n), 'segundo', 'segundos');
+}
+
+// contato_anterior vem do banco como o nome do corretor anterior (texto); o nome nunca vai no texto, só o aviso.
+function observacaoConvite(anterior) {
+  const preenchido = typeof anterior === 'string' ? anterior.trim() !== ''
+    : typeof anterior === 'object' && anterior !== null ? Object.keys(anterior).length > 0 : anterior === true;
+  return preenchido ? 'este cliente pode já ter sido contatado por outro corretor; confira antes de abordar' : 'primeiro contato';
 }
 
 function detalheAlerta(p) {
@@ -80,6 +87,7 @@ function valorDe(chave, p) {
     case 'interesse': return fraseInteresse(p.interesse);
     case 'origem': return Object.prototype.hasOwnProperty.call(ORIGENS, p.origem) ? ORIGENS[p.origem] : limpar(p.origem);
     case 'prazo_s': return prazoLegivel(p.prazo_s);
+    case 'observacao': return observacaoConvite(p.contato_anterior);
     case 'tipo': return Object.prototype.hasOwnProperty.call(ALERTAS, p.tipo) ? ALERTAS[p.tipo] : ALERTA_PADRAO;
     case 'detalhe': return detalheAlerta(p);
     default: return limpar(p[chave]);
@@ -115,7 +123,7 @@ function resultadoEnvio(montado, resposta) {
   const msg = resposta && Array.isArray(resposta.messages) ? resposta.messages[0] : null;
   const id = msg && typeof msg.id === 'string' && msg.id !== '' ? msg.id : null;
   if (id) return { ...base, ok: true, erro: null, wa_message_id: id };
-  const http = resposta && resposta.error ? String(resposta.error.httpCode ?? resposta.error.status ?? '') : '';
+  const http = resposta && resposta.error ? String(resposta.error.httpCode ?? resposta.error.statusCode ?? resposta.error.status ?? '') : '';
   return { ...base, ok: false, erro: /^\d{3}$/.test(http) ? `envio_falhou_http_${http}` : 'envio_falhou', wa_message_id: null };
 }
 

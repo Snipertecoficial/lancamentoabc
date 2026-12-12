@@ -19,7 +19,7 @@ const convite = (p = {}) => linha({
   template: 'convite_corretor',
   parametros: {
     convite_id: ID,
-    interesse: { imovel: 'Moradia', dormitorios: '2', regiao: 'do ABC' },
+    interesse: { objetivo: 'moradia', dormitorios: 2, regiao: 'ABC' },
     origem: 'form',
     prazo_s: 30,
     botoes: [{ texto: 'ACEITAR LEAD', payload: `aceitar:${ID}` }, { texto: 'RECUSAR', payload: `recusar:${ID}` }],
@@ -44,7 +44,7 @@ test('convite_corretor: template, três variáveis e dois botões aceitar:/recus
   assert.equal(corpo.type, 'template');
   assert.equal(corpo.template.name, templates.convite_corretor.nome_meta);
   assert.equal(corpo.template.language.code, 'pt_BR');
-  assert.deepEqual(corpoDoCorpo(corpo), ['Moradia, 2 dormitórios, região do ABC', 'formulário do site', '30 segundos']);
+  assert.deepEqual(corpoDoCorpo(corpo), ['Moradia, 2 dormitórios, região: ABC', 'formulário do site', '30 segundos', 'primeiro contato']);
   const botoes = corpo.template.components.filter((c) => c.type === 'button');
   assert.equal(botoes.length, 2);
   assert.deepEqual(botoes.map((b) => [b.sub_type, b.index, b.parameters[0].payload]),
@@ -63,22 +63,37 @@ test('convite_corretor sem convite_id: erro, sem envio', () => {
 });
 
 test('interesse vira frase curta; vazio, nulo e lixo viram "Interesse ainda não informado"', () => {
-  assert.equal(fraseInteresse({ imovel: 'Moradia', dormitorios: '2', regiao: 'do ABC' }), 'Moradia, 2 dormitórios, região do ABC');
-  assert.equal(fraseInteresse({ dormitorios: '1', regiao: 'Santo André' }), '1 dormitório, região de Santo André');
-  assert.equal(fraseInteresse({ tipo: 'apartamento', empreendimento: 'Residencial X' }), 'Apartamento, Residencial X');
-  for (const v of [{}, null, undefined, 'texto', [], { cor: 'azul' }, { imovel: '  ' }]) {
+  assert.equal(fraseInteresse({ objetivo: 'moradia', dormitorios: 2, regiao: 'ABC' }), 'Moradia, 2 dormitórios, região: ABC');
+  assert.equal(fraseInteresse({ dormitorios: 3, regiao: 'Santo André' }), '3 dormitórios, região: Santo André');
+  assert.equal(fraseInteresse({ dormitorios: '1' }), '1 dormitório');
+  assert.equal(fraseInteresse({ objetivo: 'investimento' }), 'Investimento');
+  assert.equal(fraseInteresse({ objetivo: 'investimento', empreendimento: 'Residencial X', imovel: 'Casa', vagas: 2 }), 'Investimento');
+  for (const v of [{}, null, undefined, 'texto', [], { cor: 'azul' }, { objetivo: '  ' }, { empreendimento: 'Residencial X' }]) {
     assert.equal(fraseInteresse(v), 'Interesse ainda não informado');
   }
 });
 
+test('convite: contato_anterior (nome do corretor anterior) vira a observação, sem expor o nome', () => {
+  const obs = (v) => corpoDoCorpo(montarSaida(convite({ contato_anterior: v }), templates).corpo)[3];
+  const aviso = 'este cliente pode já ter sido contatado por outro corretor; confira antes de abordar';
+  for (const v of ['Corretor Teste', true, { nome: 'Corretor Teste' }]) assert.equal(obs(v), aviso);
+  for (const v of [undefined, null, '', '  ', false, {}]) assert.equal(obs(v), 'primeiro contato');
+  assert.ok(!JSON.stringify(montarSaida(convite({ contato_anterior: 'Corretor Teste' }), templates)).includes('Corretor Teste'));
+});
+
+test('prazo do convite sempre em segundos', () => {
+  assert.equal(corpoDoCorpo(montarSaida(convite({ prazo_s: 90 }), templates).corpo)[2], '90 segundos');
+  assert.equal(corpoDoCorpo(montarSaida(convite({ prazo_s: 1 }), templates).corpo)[2], '1 segundo');
+});
+
 test('parâmetro nulo, vazio ou ausente vira "—" (inclusive origem e prazo)', () => {
   const { corpo } = montarSaida(convite({ origem: null, prazo_s: undefined, interesse: null }), templates);
-  assert.deepEqual(corpoDoCorpo(corpo), ['Interesse ainda não informado', '—', '—']);
+  assert.deepEqual(corpoDoCorpo(corpo), ['Interesse ainda não informado', '—', '—', 'primeiro contato']);
 });
 
 test('variável sem quebra de linha, tabulação nem excesso de espaços (regra da Meta)', () => {
-  const { corpo } = montarSaida(convite({ interesse: { imovel: 'Casa\n\tgrande     assim' } }), templates);
-  assert.equal(corpoDoCorpo(corpo)[0], 'Casa grande assim');
+  const { corpo } = montarSaida(convite({ interesse: { regiao: 'Casa\n\tgrande     assim' } }), templates);
+  assert.equal(corpoDoCorpo(corpo)[0], 'Região: Casa grande assim');
 });
 
 test('aviso_corretor e abertura_lead_form: uma variável, sem botões; nulo vira "—"', () => {
@@ -121,7 +136,7 @@ test('"constructor"/"__proto__" como nome de template não existem', () => {
 test('o template montado é idêntico ao de whatsapp.corpoTemplate (as cópias não divergem)', () => {
   const { corpo } = montarSaida(convite(), templates);
   assert.deepEqual(corpo, wa.corpoTemplate(DESTINO, templates.convite_corretor.nome_meta, 'pt_BR',
-    ['Moradia, 2 dormitórios, região do ABC', 'formulário do site', '30 segundos'], [`aceitar:${ID}`, `recusar:${ID}`]));
+    ['Moradia, 2 dormitórios, região: ABC', 'formulário do site', '30 segundos', 'primeiro contato'], [`aceitar:${ID}`, `recusar:${ID}`]));
 });
 
 // ---- templates.json
@@ -132,7 +147,7 @@ test('templates.json: os 4 templates que o banco enfileira, com chaves reais', (
     assert.equal(t.idioma, 'pt_BR');
     assert.ok(Array.isArray(t.parametros) && t.parametros.length >= 1);
   }
-  assert.deepEqual(templates.convite_corretor.parametros, ['interesse', 'origem', 'prazo_s']);
+  assert.deepEqual(templates.convite_corretor.parametros, ['interesse', 'origem', 'prazo_s', 'observacao']);
   assert.deepEqual(templates.aviso_corretor.parametros, ['primeiro_nome']);
   assert.deepEqual(templates.abertura_lead_form.parametros, ['nome']);
   assert.deepEqual(templates.convite_corretor.botoes, [
@@ -151,7 +166,7 @@ test('resultadoEnvio: resposta da 360dialog com id vira ok com wa_message_id', (
 });
 
 test('resultadoEnvio: sem id (erro do HTTP) vira falha com erro curto e sem telefone', () => {
-  const r = resultadoEnvio(montado, { error: { message: `falhou para ${DESTINO}`, httpCode: '429' } });
+  const r = resultadoEnvio(montado, { error: { message: `falhou para ${DESTINO}`, statusCode: '429' } });
   assert.deepEqual(r, { id: 7, tentativas: 2, ok: false, erro: 'envio_falhou_http_429', wa_message_id: null });
   assert.ok(!JSON.stringify(r).includes('5500000000001'));
   assert.equal(resultadoEnvio(montado, {}).erro, 'envio_falhou');
@@ -190,6 +205,8 @@ test('documento e templates: sem preço, sem "Landscape", sem tom promocional, s
     assert.ok(!/R\$|pre[çc]o|valor|desconto|promo|oferta|imperd|garanta|aproveite/i.test(corpo), `${nome}: palavra proibida no corpo`);
   }
   assert.ok(!/nome|telefone/i.test(corpoNoDoc('convite_corretor')));
+  assert.ok(corpoNoDoc('convite_corretor').startsWith('Você tem um novo lead! Um cliente demonstrou interesse em um empreendimento da Espontone.'));
+  assert.match(corpoNoDoc('convite_corretor'), /Observação: \{\{4\}\}\./);
   for (const nome of Object.keys(templates)) assert.ok(doc.includes(`\`${templates[nome].nome_meta}\``));
   for (const aviso of [/recategori/i, /24 h/, /250/]) assert.match(doc, aviso);
 });

@@ -78,14 +78,14 @@ test('assinatura falsa responde 401 e para; verdadeira responde 200 e pega a fil
   assert.ok(!alcance(r401).has(pegar.name));
 });
 
-test('schedule de 1 minuto (rede de segurança) também pega a fila; pegar(20) por uma query só', () => {
+test('schedule de 1 minuto (rede de segurança) também pega a fila; pegar(5) por uma query só', () => {
   const s = nos.filter((n) => n.type === 'n8n-nodes-base.scheduleTrigger');
   assert.equal(s.length, 1);
   assert.deepEqual(s[0].parameters.rule.interval, [{ field: 'minutes', minutesInterval: 1 }]);
   const pegar = chama('atend_saida_pegar');
   assert.equal(pegar.length, 1);
   assert.equal(pegar[0].parameters.query, 'select * from public.atend_saida_pegar($1)');
-  assert.match(pegar[0].parameters.options.queryReplacement, /\[\s*20\s*\]/);
+  assert.match(pegar[0].parameters.options.queryReplacement, /\[\s*5\s*\]/);
   assert.deepEqual(destinos(s[0].name, 0), [pegar[0].name]);
   assert.deepEqual(destinos(pegar[0].name, 0), [LOOP]);
 });
@@ -95,7 +95,7 @@ test('laço de 1 em 1; cada linha: montar -> (tem corpo? enviar) -> preparar mar
   const loop = por(LOOP);
   assert.equal(loop.type, 'n8n-nodes-base.splitInBatches');
   assert.equal(loop.parameters.batchSize, 1);
-  assert.deepEqual(destinos(LOOP, 0), [], 'sem trabalho depois do fim do laço');
+  assert.deepEqual(destinos(LOOP, 0), ['Pegar fila no banco'], 'fim do lote volta a pegar (drena a fila)');
   assert.deepEqual(destinos(LOOP, 1), ['Montar saída']);
   assert.deepEqual(destinos('Montar saída', 0), ['Tem corpo para enviar?']);
   assert.deepEqual(destinos('Tem corpo para enviar?', 0), ['Enviar pela 360dialog']);
@@ -115,15 +115,13 @@ test('todo caminho de uma linha volta ao laço (a falha de uma não para as outr
   }
 });
 
-test('envio: credencial 360dialog, retry 3x/2000 ms, continua em erro e corpo só do "Montar saída"', () => {
+test('envio: credencial 360dialog, sem retry no n8n (o banco reenfileira), continua em erro e corpo só do "Montar saída"', () => {
   const h = por('Enviar pela 360dialog');
   assert.equal(h.type, 'n8n-nodes-base.httpRequest');
   assert.equal(h.parameters.method, 'POST');
   assert.equal(h.parameters.url, 'https://waba-v2.360dialog.io/messages');
   assert.equal(h.credentials.httpHeaderAuth.name, 'Espontone | 360dialog');
-  assert.equal(h.retryOnFail, true);
-  assert.equal(h.maxTries, 3);
-  assert.equal(h.waitBetweenTries, 2000);
+  assert.ok(!h.retryOnFail);
   assert.equal(h.onError, 'continueRegularOutput');
   assert.match(h.parameters.jsonBody, /\$\('Montar saída'\)\.first\(\)\.json\.corpo/);
 });
@@ -177,4 +175,23 @@ test('Preparar marcação: sucesso, erro do HTTP e template desconhecido, linha 
   assert.deepEqual(prep(2, { error: { httpCode: '500', message: `x ${DEST}` } }), { id: 3, tentativas: 2, ok: false, erro: 'envio_falhou_http_500', wa_message_id: null });
   assert.deepEqual(prep(3, { messages: [{ id: 'wamid.D' }] }), { id: 4, tentativas: 1, ok: true, erro: null, wa_message_id: 'wamid.D' });
   assert.ok(!JSON.stringify(prep(2, { error: { message: DEST } })).includes('5500000000001'));
+});
+
+test('o envio tem timeout de 10 s e o pior caso do lote cabe na janela de 60 s da varredura', () => {
+  const h = por('Enviar pela 360dialog');
+  const [pegar] = chama('atend_saida_pegar');
+  const lote = Number(pegar.parameters.options.queryReplacement.match(/\[\s*(\d+)\s*\]/)[1]);
+  const tentativas = h.retryOnFail ? h.maxTries : 1;
+  const espera = h.retryOnFail ? h.waitBetweenTries * (tentativas - 1) : 0;
+  const pausa = por('Esperar 1 s entre envios').parameters.amount * 1000;
+  const piorLinhaMs = h.parameters.options.timeout * tentativas + espera + pausa + 500;
+  assert.equal(h.parameters.options.timeout, 10000);
+  assert.ok(lote * piorLinhaMs < 60000, `lote ${lote} x ${piorLinhaMs} ms = ${lote * piorLinhaMs} ms (limite 60000)`);
+});
+
+test('drenar a fila não vira laço infinito: pegar vazio não tem saída, e só o fim do laço volta a pegar', () => {
+  const [pegar] = chama('atend_saida_pegar');
+  const voltam = Object.entries(fluxo.connections).filter(([, c]) => c.main.flat().some((d) => d.node === pegar.name)).map(([n]) => n).sort();
+  assert.deepEqual(voltam, [LOOP, 'A cada 1 minuto', 'Responder 200'].sort());
+  assert.ok(!pegar.alwaysOutputData, 'pegar vazio não pode emitir item (senão o laço não termina)');
 });
