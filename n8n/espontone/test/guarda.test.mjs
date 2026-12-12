@@ -21,6 +21,13 @@ test('barra preço, telefone, link e o nome proibido, trocando pela frase fixa',
     ['acesse www.exemplo.com.br', 'link'],
     ['o Landscape tem piscina', 'nome_proibido'],
     ['o LANDSCAPE é lindo', 'nome_proibido'],
+    ['a partir de 450 mil', 'preco'],
+    ['uns 300k', 'preco'],
+    ['(11) 98888-7777', 'telefone'],
+    ['+55 (11) 98888-7777', 'telefone'],
+    ['98888-7777', 'telefone'],
+    ['fale em wa.me/espontone', 'link'],
+    ['veja espontone.com.br', 'link'],
   ]) {
     const r = guardar(t);
     assert.equal(r.barrado, true, t);
@@ -30,7 +37,8 @@ test('barra preço, telefone, link e o nome proibido, trocando pela frase fixa',
 });
 
 test('texto limpo passa igual', () => {
-  for (const t of ['tem 3 dormitórios e piscina', 'O plantão abre às 09:00 de 13/12/2026.', 'São mil motivos para conhecer.']) {
+  for (const t of ['tem 3 dormitórios e piscina', 'O plantão abre às 09:00 de 13/12/2026.', 'São mil motivos para conhecer.',
+    '3 dormitórios', 'milhares de opções', 'tem 2 vagas', 'Olá. Como posso ajudar?']) {
     assert.deepEqual(guardar(t), { texto: t, barrado: false }, t);
   }
 });

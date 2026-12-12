@@ -100,6 +100,12 @@ test('montarMensagens: agora_local, em_horario, status e corretor vão no system
   assert.match(s, /status: aceito/);
   assert.match(s, /corretor_primeiro_nome: Rui/);
   assert.match(s, /lead_primeiro_nome: Ana/);
+  assert.match(s, /lacuna_registrada: não/);
+});
+
+test('montarMensagens: lacuna_registrada sim só quando o contexto diz que a lacuna foi registrada', () => {
+  const m = montarMensagens(PROMPT, ctx([{ autor: 'lead', texto: 'aceita pet?' }], { lacuna_registrada: true }), []);
+  assert.match(m[0].content, /lacuna_registrada: sim/);
 });
 
 // ---- partir

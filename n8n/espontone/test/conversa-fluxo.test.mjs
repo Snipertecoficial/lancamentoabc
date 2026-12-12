@@ -44,10 +44,10 @@ test('nome, inativo e gatilho a cada 10 segundos', () => {
   assert.deepEqual(s[0].parameters.rule.interval, [{ field: 'seconds', secondsInterval: 10 }]);
 });
 
-test('pegar(5) -> separar -> tem pergunta? -> soltar (falso) / laço de 1 em 1 (verdadeiro)', () => {
+test('pegar(2) -> separar -> tem pergunta? -> soltar (falso) / laço de 1 em 1 (verdadeiro)', () => {
   const [pegar] = chama('atend_conversa_pegar');
   assert.equal(pegar.parameters.query, 'select public.atend_conversa_pegar($1)');
-  assert.match(pegar.parameters.options.queryReplacement, /\[\s*5\s*\]/);
+  assert.match(pegar.parameters.options.queryReplacement, /\[\s*2\s*\]/);
   assert.deepEqual(destinos(pegar.name, 0), ['Separar conversas']);
   assert.deepEqual(destinos('Separar conversas', 0), ['Tem pergunta para responder?']);
   const [soltar] = chama('atend_conversa_soltar');
@@ -59,6 +59,15 @@ test('pegar(5) -> separar -> tem pergunta? -> soltar (falso) / laço de 1 em 1 (
   assert.equal(loop.type, 'n8n-nodes-base.splitInBatches');
   assert.equal(loop.parameters.batchSize, 1);
   assert.deepEqual(destinos(LOOP, 0), [], 'saída "done" não faz nada');
+  // v1: o ramo mais alto roda primeiro, então soltar não espera as outras conversas passarem pelo laço
+  assert.ok(soltar.position[1] < loop.position[1], 'soltar acima do laço');
+});
+
+test("dentro do laço a conversa é lida pela saída 'loop': $('Uma conversa por vez').first(1)", () => {
+  const usos = nos.filter((n) => n.type === 'n8n-nodes-base.code' && n.parameters.jsCode.includes("$('Uma conversa por vez')"));
+  assert.ok(usos.length >= 1);
+  for (const n of usos) assert.doesNotMatch(n.parameters.jsCode, /\$\('Uma conversa por vez'\)\.first\(\)/, n.name);
+  assert.match(por('Conferir embedding').parameters.jsCode, /\$\('Uma conversa por vez'\)\.first\(1\)/);
 });
 
 test('todo caminho do laço volta ao laço (uma conversa com erro não para as outras)', () => {
@@ -87,6 +96,7 @@ test('OpenAI por HTTP: credencial, retry 3x/2000 e continua em erro (single item
     assert.equal(h.waitBetweenTries, 2000, h.name);
     assert.equal(h.onError, 'continueRegularOutput', h.name);
     assert.ok(alcance(LOOP, { idxInicio: 1 }).has(h.name), `${h.name} fica dentro do laço`);
+    assert.equal(h.parameters.options.timeout, 20000, h.name);
   }
   assert.match(por('Gerar embedding (OpenAI)').parameters.url, new RegExp(urls.embeddings.replace(/[./]/g, '\\$&')));
   assert.match(por('Gerar embedding (OpenAI)').parameters.jsonBody, /model: 'text-embedding-3-small'/);
@@ -103,9 +113,12 @@ test('OpenAI por HTTP: credencial, retry 3x/2000 e continua em erro (single item
   assert.match(ext.parameters.jsonBody, /response_format: \{ type: 'json_object' \}/);
 });
 
-test('360dialog: digitando + partes com 1 s entre elas, credencial, retry e continua em erro', () => {
+const ENVIOS = ['Enviar parte 1', 'Enviar parte 2', 'Enviar parte 3'];
+const DIGITANDO = ['Mostrar digitando', 'Mostrar digitando (parte 2)', 'Mostrar digitando (parte 3)'];
+
+test('360dialog: um nó por envio, item único, credencial, retry e continua em erro', () => {
   const http = nos.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && /360dialog/.test(n.parameters.url));
-  assert.equal(http.length, 2);
+  assert.deepEqual(http.map((h) => h.name).sort(), [...ENVIOS, ...DIGITANDO].sort());
   for (const h of http) {
     assert.equal(h.parameters.url, 'https://waba-v2.360dialog.io/messages', h.name);
     assert.equal(h.parameters.method, 'POST');
@@ -116,9 +129,38 @@ test('360dialog: digitando + partes com 1 s entre elas, credencial, retry e cont
     assert.equal(h.maxTries, 3);
     assert.equal(h.waitBetweenTries, 2000);
     assert.equal(h.onError, 'continueRegularOutput');
+    assert.equal(h.parameters.options.batching, undefined, `${h.name} sem Batching (item único)`);
   }
-  assert.deepEqual(por('Enviar partes pela 360dialog').parameters.options.batching.batch, { batchSize: 1, batchInterval: 1000 });
-  assert.ok(alcance('Mostrar digitando').has('Enviar partes pela 360dialog'), 'digitando antes das partes');
+  ENVIOS.forEach((e, i) => assert.match(por(e).parameters.jsonBody, new RegExp(`textos\\[${i}\\]`), e));
+});
+
+test('cadeia de envio: parte -> conferir -> IF (ok e há próxima) -> espera 1 s -> digitando -> próxima; falha ou fim -> Conferir envio', () => {
+  assert.deepEqual(destinos('Tem id para o digitando?', 0), ['Mostrar digitando']);
+  assert.deepEqual(destinos('Tem id para o digitando?', 1), ['Enviar parte 1']);
+  assert.deepEqual(destinos('Mostrar digitando', 0), ['Enviar parte 1']);
+  for (const n of [1, 2]) {
+    assert.deepEqual(destinos(`Enviar parte ${n}`, 0), [`Conferir parte ${n}`]);
+    assert.deepEqual(destinos(`Conferir parte ${n}`, 0), [`Enviar parte ${n + 1}?`]);
+    const se = por(`Enviar parte ${n + 1}?`);
+    assert.match(se.parameters.conditions.conditions[0].leftValue, /\$json\.mais === true/);
+    assert.deepEqual(destinos(se.name, 0), [`Esperar 1 s (parte ${n + 1})`]);
+    assert.deepEqual(destinos(se.name, 1), ['Conferir envio'], 'falha ou última parte: vai conferir (e de lá volta ao laço sem registrar)');
+    const espera = por(`Esperar 1 s (parte ${n + 1})`);
+    assert.equal(espera.type, 'n8n-nodes-base.wait');
+    assert.equal(espera.parameters.amount, 1);
+    assert.equal(espera.parameters.unit, 'seconds');
+    assert.deepEqual(destinos(espera.name, 0), [`Digitando antes da parte ${n + 1}?`]);
+    assert.deepEqual(destinos(`Digitando antes da parte ${n + 1}?`, 0), [`Mostrar digitando (parte ${n + 1})`]);
+    assert.deepEqual(destinos(`Digitando antes da parte ${n + 1}?`, 1), [`Enviar parte ${n + 1}`]);
+    assert.deepEqual(destinos(`Mostrar digitando (parte ${n + 1})`, 0), [`Enviar parte ${n + 1}`]);
+  }
+  assert.deepEqual(destinos('Enviar parte 3', 0), ['Conferir parte 3']);
+  assert.deepEqual(destinos('Conferir parte 3', 0), ['Conferir envio']);
+  // cada conferir lê só o passo anterior da mesma volta, nunca um nó que pode não ter rodado
+  assert.match(por('Conferir parte 1').parameters.jsCode, /\$\('Montar envios'\)\.first\(\)/);
+  assert.match(por('Conferir parte 2').parameters.jsCode, /\$\('Conferir parte 1'\)\.first\(\)/);
+  assert.match(por('Conferir parte 3').parameters.jsCode, /\$\('Conferir parte 2'\)\.first\(\)/);
+  assert.doesNotMatch(por('Conferir envio').parameters.jsCode, /\$\(/, 'Conferir envio usa só a entrada (pode vir de 3 lugares)');
 });
 
 test('guardar roda antes de partir e de qualquer envio (Review Focus 5)', () => {
@@ -126,7 +168,7 @@ test('guardar roda antes de partir e de qualquer envio (Review Focus 5)', () => 
   assert.match(por(guarda).parameters.jsCode, /function guardar/);
   assert.ok(alcance(guarda).has('Partir resposta'));
   const semGuarda = alcance(LOOP, { idxInicio: 1, semNo: [guarda] });
-  for (const n of ['Partir resposta', 'Mostrar digitando', 'Enviar partes pela 360dialog']) assert.ok(!semGuarda.has(n), `${n} sem passar pela guarda`);
+  for (const n of ['Partir resposta', 'Mostrar digitando', ...ENVIOS]) assert.ok(!semGuarda.has(n), `${n} sem passar pela guarda`);
   assert.ok(!alcance('Partir resposta', { semNo: [LOOP] }).has(guarda), 'partir não vem antes da guarda');
 });
 
@@ -160,13 +202,16 @@ test('base: buscar com vetor, lacuna só quando o IF manda', () => {
   assert.deepEqual(destinos(l.name, 0), ['Montar mensagens da resposta']);
 });
 
-test('interesse e distribuição: interesse_claro só com pedir = true', () => {
+test('interesse e distribuição: motivo pediu_humano ou interesse_claro, só com pedir = true', () => {
   const [a] = chama('atend_atualizar_interesse');
   assert.equal(a.parameters.query, "select public.atend_atualizar_interesse($1::uuid, $2::jsonb, nullif($3, ''))");
   assert.match(a.parameters.options.queryReplacement, /resumo \?\? ''/, 'resumo nulo vira texto vazio e o banco recebe NULL (mantém o resumo anterior)');
   const [p] = chama('atend_pedir_distribuicao');
   assert.equal(p.parameters.query, 'select public.atend_pedir_distribuicao($1::uuid, $2)');
-  assert.match(p.parameters.options.queryReplacement, /'interesse_claro'/);
+  assert.match(p.parameters.options.queryReplacement, /\$\('Validar interesse'\)\.first\(\)\.json\.motivo/);
+  const v = por('Validar interesse').parameters.jsCode;
+  assert.match(v, /v\.pedir_corretor \? 'pediu_humano' : 'interesse_claro'/);
+  assert.match(v, /\(v\.distribuir \|\| v\.pedir_corretor\)/);
   assert.match(por('Pedir distribuição?').parameters.conditions.conditions[0].leftValue, /pedir === true/);
   assert.deepEqual(destinos('Pedir distribuição?', 0), [p.name]);
   assert.deepEqual(destinos(a.name, 0), ['Pedir distribuição?']);
@@ -222,9 +267,16 @@ function volta(item, r, runs) {
   const p = rodar('Partir resposta', g, runs);
   const env = rodar('Montar envios', p, runs);
   out.envios = env[0].json;
-  const sep = rodar('Separar envios', env[0].json.digitando ? [{ json: { success: true } }] : env, runs);
-  out.separados = sep.map((x) => x.json);
-  const resp = sep.map((x, i) => ({ json: r.envio(x.json, i) }));
+  // cadeia: Enviar parte n (HTTP simulado por r.envio) -> Conferir parte n -> IF mais
+  out.enviados = [];
+  let estado = null;
+  for (let n = 1; n <= 3; n++) {
+    const corpo = (n === 1 ? env[0].json : estado).textos[n - 1];
+    out.enviados.push(corpo);
+    estado = rodar(`Conferir parte ${n}`, [{ json: r.envio(corpo, n - 1) }], runs)[0].json;
+    if (!estado.mais) break;
+  }
+  const resp = [{ json: estado }];
   const conf = rodar('Conferir envio', resp, runs);
   out.conferido = conf[0].json;
   if (!out.conferido.enviada) return out;
@@ -236,7 +288,7 @@ function volta(item, r, runs) {
   return out;
 }
 
-const okEnvio = (pref) => (e, i) => (e.tipo === 'texto' ? { messages: [{ id: `${pref}.${i}` }] } : { success: true });
+const okEnvio = (pref) => (corpo, i) => ({ messages: [{ id: `${pref}.${i}` }] });
 const chatOk = (t) => ({ choices: [{ message: { content: t } }] });
 const extrOk = (o) => ({ choices: [{ message: { content: JSON.stringify(o) } }] });
 
@@ -275,7 +327,7 @@ test('2 conversas no mesmo laço: nada vaza de uma para a outra (A com lacuna, B
   assert.equal(ra.lacuna, true);
   assert.deepEqual(ra.registros.map((x) => [x.atendimento_id, x.token, x.wa_message_id]), [['at-A', 3, 'wamid.sa.0']]);
   assert.deepEqual(ra.registros[0].fontes, []);
-  assert.ok(ra.separados.every((e) => e.corpo.to === '5500000000A'));
+  assert.ok(ra.enviados.every((c) => c.to === '5500000000A'));
   assert.equal(ra.interesse.atendimento_id, 'at-A');
   assert.equal(ra.interesse.pedir, true, 'A: status novo + objetivo + pronto -> pede distribuição');
   // B
@@ -283,18 +335,19 @@ test('2 conversas no mesmo laço: nada vaza de uma para a outra (A com lacuna, B
   assert.match(rb.mensagens.mensagens[0].content, /\[1\] Lazer — texto \(válido até 31\/01\/2027\)/);
   assert.doesNotMatch(JSON.stringify(rb.mensagens), /aceita pet/);
   assert.equal(rb.envios.digitando.message_id, 'wamid.B');
-  const textos = rb.separados.filter((e) => e.tipo === 'texto');
-  assert.equal(textos.length, 3);
-  assert.ok(textos.every((e) => e.corpo.to === '5500000000B'));
-  assert.ok(rb.separados.filter((e) => e.tipo === 'digitando').every((e) => e.corpo.message_id === 'wamid.B'));
-  assert.equal(rb.separados[0].tipo, 'texto', 'o 1º item do envio é texto (o retry do n8n relê só o item 0)');
+  assert.equal(rb.enviados.length, 3);
+  assert.ok(rb.enviados.every((c) => c.to === '5500000000B'));
+  assert.deepEqual(rb.enviados.map((c) => c.text.body), ['Um.', 'Dois.', 'Três.']);
   assert.deepEqual(rb.registros.map((x) => [x.atendimento_id, x.token, x.texto]), [['at-B', 9, 'Um.'], ['at-B', 9, 'Dois.'], ['at-B', 9, 'Três.']]);
-  assert.deepEqual(rb.registros.map((x) => x.wa_message_id), ['wamid.sb.0', 'wamid.sb.2', 'wamid.sb.4']);
+  assert.deepEqual(rb.registros.map((x) => x.wa_message_id), ['wamid.sb.0', 'wamid.sb.1', 'wamid.sb.2']);
   assert.deepEqual(rb.registros.map((x) => x.fontes), [undefined, undefined, [21]]);
   assert.equal(rb.extrator.atendimento_id, 'at-B');
   assert.match(rb.extrator.mensagens[1].content, /Assistente: Um\.\n\nDois\.\n\nTrês\./);
   assert.equal(rb.interesse.atendimento_id, 'at-B');
   assert.equal(rb.interesse.pedir, false, 'B: status aceito -> não pede distribuição');
+  assert.match(rb.mensagens.mensagens[0].content, /lacuna_registrada: não/);
+  assert.match(ra.mensagens.mensagens[0].content, /lacuna_registrada: sim/);
+  assert.equal(ra.interesse.motivo, 'interesse_claro');
   assert.ok(!JSON.stringify(rb).includes('at-A') && !JSON.stringify(rb).includes('0000000A'));
 });
 
@@ -317,7 +370,8 @@ test('envio parcial: respostaEnviada false e nada é montado para registrar', ()
   const runs = {};
   const [a] = rodar('Separar conversas', [{ json: { atend_conversa_pegar: [conversa('at-A', 1, '+5500000000A', 'wamid.A', 'oi')] } }], runs).map((x) => x.json);
   const r = volta(a, { embedding: { data: [{ embedding: vetor() }] }, trechos: [], chat: chatOk('Um.\n\nDois.'),
-    envio: (e, i) => (i === 0 ? { messages: [{ id: 'w.0' }] } : e.tipo === 'texto' ? { error: { message: 'falhou' } } : { success: true }) }, runs);
+    envio: (c, i) => (i === 0 ? { messages: [{ id: 'w.0' }] } : { error: { message: 'falhou' } }) }, runs);
+  assert.equal(r.enviados.length, 2);
   assert.equal(r.conferido.enviada, false);
   assert.equal(r.registros, undefined);
 });
@@ -337,7 +391,32 @@ test('sem wa_message_id do lead: pula o digitando, envia só texto', () => {
   const r = volta(a, { embedding: { data: [{ embedding: vetor() }] }, trechos: [], chat: chatOk('Um.\n\nDois.'), envio: okEnvio('w'),
     extrator: extrOk({ interesse: {} }) }, runs);
   assert.equal(r.envios.digitando, null);
-  assert.deepEqual(r.separados.map((e) => e.tipo), ['texto', 'texto']);
-  assert.equal(por('Tem id para o digitando?').type, 'n8n-nodes-base.if');
-  assert.deepEqual(destinos('Tem id para o digitando?', 1), ['Separar envios']);
+  assert.equal(r.enviados.length, 2);
+  for (const nome of ['Tem id para o digitando?', 'Digitando antes da parte 2?', 'Digitando antes da parte 3?']) {
+    assert.match(por(nome).parameters.conditions.conditions[0].leftValue, /\$json\.digitando !== null/, nome);
+  }
+});
+
+test('falha na 1ª parte: para, não manda as outras e não registra', () => {
+  const runs = {};
+  const [a] = rodar('Separar conversas', [{ json: { atend_conversa_pegar: [conversa('at-A', 1, '+5500000000A', 'wamid.A', 'oi')] } }], runs).map((x) => x.json);
+  const r = volta(a, { embedding: { data: [{ embedding: vetor() }] }, trechos: [], chat: chatOk('Um.\n\nDois.\n\nTrês.'),
+    envio: () => ({ error: { message: '429' } }) }, runs);
+  assert.equal(r.enviados.length, 1);
+  assert.equal(r.conferido.enviada, false);
+  assert.equal(r.registros, undefined);
+});
+
+test('reclamação: pedir_corretor pede distribuição com pediu_humano mesmo sem objetivo', () => {
+  const runs = {};
+  const [a] = rodar('Separar conversas', [{ json: { atend_conversa_pegar: [conversa('at-A', 1, '+5500000000A', 'wamid.A', 'que demora!', 'em_conversa')] } }], runs).map((x) => x.json);
+  const r = volta(a, { embedding: { data: [{ embedding: vetor() }] }, trechos: [], chat: chatOk('Desculpe. Vou pedir para um corretor falar com você.'),
+    envio: okEnvio('w'), extrator: extrOk({ interesse: {}, resumo: 'reclamou da demora', pronto_para_corretor: false, pedir_corretor: true }) }, runs);
+  assert.equal(r.interesse.pedir, true);
+  assert.equal(r.interesse.motivo, 'pediu_humano');
+  const runs2 = {};
+  const [b] = rodar('Separar conversas', [{ json: { atend_conversa_pegar: [conversa('at-B', 1, '+5500000000B', 'wamid.B', 'que demora!', 'aceito')] } }], runs2).map((x) => x.json);
+  const rb = volta(b, { embedding: { data: [{ embedding: vetor() }] }, trechos: [], chat: chatOk('Desculpe.'),
+    envio: okEnvio('w'), extrator: extrOk({ interesse: {}, pedir_corretor: true }) }, runs2);
+  assert.equal(rb.interesse.pedir, false, 'já tem corretor: não pede');
 });

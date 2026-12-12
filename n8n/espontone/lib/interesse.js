@@ -1,5 +1,6 @@
 // Extrator de interesse: monta as mensagens do extrator (JSON mode) e valida o que ele devolve.
 // Só passam as chaves e os valores conhecidos; distribuir exige pronto_para_corretor e objetivo ou dormitórios.
+// pedir_corretor (pediu pessoa, reclamou, irritação, duas tentativas frustradas) pede corretor sem exigir interesse.
 const MAX_RESUMO = 300;
 const MAX_TEXTO = 100;
 
@@ -24,7 +25,7 @@ function semContato(t) {
 }
 
 function validarInteresse(json) {
-  const vazio = { interesse: {}, resumo: null, distribuir: false };
+  const vazio = { interesse: {}, resumo: null, distribuir: false, pedir_corretor: false };
   if (!json || typeof json !== 'object' || Array.isArray(json)) return vazio;
   const bruto = json.interesse && typeof json.interesse === 'object' && !Array.isArray(json.interesse) ? json.interesse : null;
   if (!bruto) return vazio;
@@ -35,7 +36,7 @@ function validarInteresse(json) {
   }
   const r = typeof json.resumo === 'string' ? semContato(json.resumo.trim()).slice(0, MAX_RESUMO).trim() : '';
   const distribuir = json.pronto_para_corretor === true && (interesse.objetivo !== undefined || interesse.dormitorios !== undefined);
-  return { interesse, resumo: r || null, distribuir };
+  return { interesse, resumo: r || null, distribuir, pedir_corretor: json.pedir_corretor === true };
 }
 
 // system = prompt do extrator; user = interesse e resumo atuais + conversa (lead e assistente) + a resposta que acabou de sair.

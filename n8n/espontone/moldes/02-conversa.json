@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "0cd8ec0f-b772-469b-8f2e-dc7a10e114c0",
+      "id": "08401f59-a002-42fc-8d53-02092b0dcc73",
       "name": "A cada 10 segundos",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -26,10 +26,10 @@
         "operation": "executeQuery",
         "query": "select public.atend_conversa_pegar($1)",
         "options": {
-          "queryReplacement": "={{ [5] }}"
+          "queryReplacement": "={{ [2] }}"
         }
       },
-      "id": "e1223e16-595e-4f30-876e-ab18d13ff30d",
+      "id": "b717c367-8689-427a-b39f-73131a769099",
       "name": "Pegar conversas no banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -47,7 +47,7 @@
       "parameters": {
         "jsCode": "{{lib:conversa}}\n\n// Cada conversa vira um item com tudo o que os nós seguintes precisam (nada é buscado de volta em nós anteriores).\nconst lista = $input.first().json.atend_conversa_pegar;\nreturn (Array.isArray(lista) ? lista : []).map((c) => ({\n  json: {\n    atendimento_id: c.atendimento_id,\n    token: c.token,\n    telefone_e164: c.telefone_e164 || null,\n    wa_message_id: c.wa_message_id || null,\n    contexto: c.contexto || {},\n    pergunta: pergunta(c.contexto),\n  },\n  pairedItem: { item: 0 },\n}));"
       },
-      "id": "c63e804c-3708-41c4-8b84-886f2dc8b79f",
+      "id": "0e82be14-c5cd-4a98-8729-1a13edbf5192",
       "name": "Separar conversas",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -67,7 +67,7 @@
           },
           "conditions": [
             {
-              "id": "f683bef0-b096-4ae9-aa8c-b6e753d49c0e",
+              "id": "b0fb226f-e443-4e96-8958-477aebb6d65a",
               "leftValue": "={{ $json.pergunta !== '' && !!$json.telefone_e164 }}",
               "rightValue": "",
               "operator": {
@@ -81,7 +81,7 @@
         },
         "options": {}
       },
-      "id": "b5045712-474b-4d0a-a807-9e4f57c62264",
+      "id": "efbde6f6-4767-4c43-ab30-0796be935ab7",
       "name": "Tem pergunta para responder?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -98,13 +98,13 @@
           "queryReplacement": "={{ [$json.atendimento_id, $json.token] }}"
         }
       },
-      "id": "5bb38e08-1f21-465a-a1ee-4a228f8b40c0",
+      "id": "be3e64da-14d3-4b93-93dc-e973d2733840",
       "name": "Soltar posse sem responder",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
       "position": [
         880,
-        1060
+        540
       ],
       "credentials": {
         "postgres": {
@@ -117,7 +117,7 @@
         "batchSize": 1,
         "options": {}
       },
-      "id": "9127acfb-997f-497f-985f-76872e947f0a",
+      "id": "4a55f570-c2fb-4497-a772-09ece919d8c4",
       "name": "Uma conversa por vez",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
@@ -135,9 +135,11 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-small', input: $json.pergunta }) }}",
-        "options": {}
+        "options": {
+          "timeout": 20000
+        }
       },
-      "id": "5243204f-252d-49d0-be49-913150e49769",
+      "id": "f8e2bc48-324a-46cc-9e48-6eec27a40655",
       "name": "Gerar embedding (OpenAI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -157,9 +159,9 @@
     },
     {
       "parameters": {
-        "jsCode": "// Dentro do laço há uma conversa por volta: $('Nó').first() é sempre a conversa desta volta.\nconst c = $('Uma conversa por vez').first().json;\nconst r = $input.first().json;\nconst vetor = r && r.data && r.data[0] ? r.data[0].embedding : null;\nconst ok = Array.isArray(vetor) && vetor.length === 1536;\nreturn [{ json: { ...c, vetor: ok ? vetor : null, ok }, pairedItem: { item: 0 } }];"
+        "jsCode": "// Dentro do laço há uma conversa por volta: $('Nó').first() é sempre a conversa desta volta (first(1) = saída \"loop\").\nconst c = $('Uma conversa por vez').first(1).json;\nconst r = $input.first().json;\nconst vetor = r && r.data && r.data[0] ? r.data[0].embedding : null;\nconst ok = Array.isArray(vetor) && vetor.length === 1536;\nreturn [{ json: { ...c, vetor: ok ? vetor : null, ok }, pairedItem: { item: 0 } }];"
       },
-      "id": "5a8140d5-28b4-414e-9480-c271b959e886",
+      "id": "4ad13bde-e00d-42b9-8ff9-09be3663c288",
       "name": "Conferir embedding",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -179,7 +181,7 @@
           },
           "conditions": [
             {
-              "id": "d6cc356b-8c71-4a89-8369-873b69e72ad2",
+              "id": "b19731d1-3560-4a68-be68-78cd2da734ca",
               "leftValue": "={{ $json.ok === true }}",
               "rightValue": "",
               "operator": {
@@ -193,7 +195,7 @@
         },
         "options": {}
       },
-      "id": "1d5642a7-d545-453e-a306-b5a3ff929532",
+      "id": "40a2d2c4-1f4c-421e-b372-85a9e791306f",
       "name": "Embedding ok?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -210,7 +212,7 @@
           "queryReplacement": "={{ [JSON.stringify($json.vetor)] }}"
         }
       },
-      "id": "cd41698e-d700-480e-98bd-b6419e607704",
+      "id": "ebfdaade-75d3-43ac-a848-68e3740cac6b",
       "name": "Buscar trechos na base",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -229,7 +231,7 @@
       "parameters": {
         "jsCode": "{{lib:conversa}}\n\nconst c = $('Conferir embedding').first().json;\nconst lista = $input.first().json.atend_buscar;\nconst trechos = Array.isArray(lista) ? lista : [];\n// Lacuna: nada na base e o lead fez uma pergunta.\nreturn [{ json: { ...c, trechos, lacuna: trechos.length === 0 && ehPergunta(c.pergunta) }, pairedItem: { item: 0 } }];"
       },
-      "id": "f69bf6a7-d476-403c-be39-fe4eda7148e5",
+      "id": "db13e74b-83d5-4150-9e77-554a8f674299",
       "name": "Juntar trechos",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -249,7 +251,7 @@
           },
           "conditions": [
             {
-              "id": "ad2e1087-2c6a-4ca7-be48-e1f79e4e8cf2",
+              "id": "c7d943d2-f9e9-41c2-9d05-015b33221a48",
               "leftValue": "={{ $json.lacuna === true }}",
               "rightValue": "",
               "operator": {
@@ -263,7 +265,7 @@
         },
         "options": {}
       },
-      "id": "a32f402d-5dc3-4506-923d-7c862f317f07",
+      "id": "9dd228e9-95a4-47e3-89fe-ddd68d4162c9",
       "name": "Registrar lacuna?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -280,7 +282,7 @@
           "queryReplacement": "={{ [$json.atendimento_id, $json.pergunta, JSON.stringify($json.vetor)] }}"
         }
       },
-      "id": "376da9e6-47e2-4d6c-86a7-ca225d900f34",
+      "id": "e2199f80-9ced-4515-be35-7490a93555f5",
       "name": "Registrar lacuna",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -296,9 +298,9 @@
     },
     {
       "parameters": {
-        "jsCode": "{{lib:conversa}}\n\nconst PROMPT = {{prompt:atendente}};\n// Lê \"Juntar trechos\" (e não a entrada), porque a entrada pode ser a saída do registro da lacuna.\nconst c = $('Juntar trechos').first().json;\nconst { vetor, ...resto } = c;\nreturn [{ json: { ...resto, mensagens: montarMensagens(PROMPT, c.contexto, c.trechos) }, pairedItem: { item: 0 } }];"
+        "jsCode": "{{lib:conversa}}\n\nconst PROMPT = {{prompt:atendente}};\n// Lê \"Juntar trechos\" (e não a entrada), porque a entrada pode ser a saída do registro da lacuna.\nconst c = $('Juntar trechos').first().json;\nconst { vetor, ...resto } = c;\nconst contexto = { ...c.contexto, lacuna_registrada: c.lacuna === true };\nreturn [{ json: { ...resto, mensagens: montarMensagens(PROMPT, contexto, c.trechos) }, pairedItem: { item: 0 } }];"
       },
-      "id": "4426a0af-5f76-4ad6-8247-353b32a5c88b",
+      "id": "3c81d780-f79d-45b1-a1bf-eaed111d66dc",
       "name": "Montar mensagens da resposta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -316,9 +318,11 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.2, max_tokens: 450, messages: $json.mensagens }) }}",
-        "options": {}
+        "options": {
+          "timeout": 20000
+        }
       },
-      "id": "11584184-ab92-497d-9de3-cdad9df9c923",
+      "id": "98dbb763-9142-4e8e-ab05-f3fe643cb514",
       "name": "Gerar resposta (OpenAI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -340,7 +344,7 @@
       "parameters": {
         "jsCode": "{{lib:guarda}}\n\n// A guarda roda antes de partir e de enviar: preço, telefone, link ou o nome proibido viram a frase fixa.\nconst c = $('Montar mensagens da resposta').first().json;\nconst r = $input.first().json;\nconst bruto = r && r.choices && r.choices[0] && r.choices[0].message ? r.choices[0].message.content : null;\nconst ok = typeof bruto === 'string' && bruto.trim() !== '';\nconst g = guardar(ok ? bruto.trim() : '');\nconst { mensagens, ...resto } = c;\nreturn [{ json: { ...resto, ok, resposta: g.texto, barrado: g.barrado, motivo_barrado: g.motivo || null }, pairedItem: { item: 0 } }];"
       },
-      "id": "dcdbaa03-b3f9-4ece-be5d-606a937091a6",
+      "id": "92155bd7-a665-45fa-a579-c18b1ef10238",
       "name": "Conferir e guardar resposta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -360,7 +364,7 @@
           },
           "conditions": [
             {
-              "id": "655e822f-2948-4a6a-842d-a0ac60bcbbca",
+              "id": "71c499ba-c634-4120-a932-2fb6d03db7ff",
               "leftValue": "={{ $json.ok === true }}",
               "rightValue": "",
               "operator": {
@@ -374,7 +378,7 @@
         },
         "options": {}
       },
-      "id": "2b3bdde0-b0d8-4592-b134-4994f625368c",
+      "id": "61b0fac0-131c-446d-9092-61a7521076b9",
       "name": "Resposta ok?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -387,7 +391,7 @@
       "parameters": {
         "jsCode": "{{lib:conversa}}\n\nconst c = $input.first().json;\nreturn [{ json: { ...c, partes: partir(c.resposta) }, pairedItem: { item: 0 } }];"
       },
-      "id": "36ff7deb-c530-44e7-9c91-012b38337728",
+      "id": "c27ed6c7-8f2c-4821-b472-aa865a2d8a23",
       "name": "Partir resposta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -398,9 +402,9 @@
     },
     {
       "parameters": {
-        "jsCode": "{{lib:whatsapp}}\n\n// O 1º envio é sempre texto: com \"continuar em erro\", o n8n só repete o nó quando o item 0 falha.\n// O digitando da 1ª parte vai em \"Mostrar digitando\"; o das seguintes, entre as partes.\nconst c = $input.first().json;\nconst envios = [];\nc.partes.forEach((parte, i) => {\n  if (i > 0 && c.wa_message_id) envios.push({ tipo: 'digitando', corpo: corpoDigitando(c.wa_message_id) });\n  envios.push({ tipo: 'texto', corpo: corpoTexto(c.telefone_e164, parte) });\n});\nreturn [{ json: { ...c, digitando: c.wa_message_id ? corpoDigitando(c.wa_message_id) : null, envios }, pairedItem: { item: 0 } }];"
+        "jsCode": "{{lib:whatsapp}}\n\n// Um corpo por parte. Cada parte sai num nó próprio, com um item só: o retry repete só aquela parte.\nconst c = $input.first().json;\nreturn [{ json: {\n  ...c,\n  digitando: c.wa_message_id ? corpoDigitando(c.wa_message_id) : null,\n  textos: c.partes.map((parte) => corpoTexto(c.telefone_e164, parte)),\n  resultados: [],\n}, pairedItem: { item: 0 } }];"
       },
-      "id": "02b5bef2-724e-401c-81ae-aecd261c30e1",
+      "id": "2da1bba3-5cb9-429c-805c-1fc92932bf19",
       "name": "Montar envios",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -420,7 +424,7 @@
           },
           "conditions": [
             {
-              "id": "fd6437d4-479d-45d1-8a17-8ddf8531b6a0",
+              "id": "aab4d82d-de5a-49f4-b4c3-8a5dc1eb055f",
               "leftValue": "={{ $json.digitando !== null }}",
               "rightValue": "",
               "operator": {
@@ -434,7 +438,7 @@
         },
         "options": {}
       },
-      "id": "fb9e95a7-da4c-46cd-9ed6-b2663172d4e1",
+      "id": "a799ab4c-be01-4608-8b1a-d7dd50bf13c9",
       "name": "Tem id para o digitando?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -451,10 +455,10 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.digitando) }}",
+        "jsonBody": "={{ JSON.stringify($('Montar envios').first().json.digitando) }}",
         "options": {}
       },
-      "id": "2df19561-44a5-4ce0-9b51-38830ee520a7",
+      "id": "bf996ed4-7294-4d40-ab86-1deb64a9c19f",
       "name": "Mostrar digitando",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -474,41 +478,21 @@
     },
     {
       "parameters": {
-        "jsCode": "// Um item por envio, na ordem; o nó seguinte manda um por segundo.\nconst c = $('Montar envios').first().json;\nreturn c.envios.map((e) => ({ json: e, pairedItem: { item: 0 } }));"
-      },
-      "id": "a5e534b0-e37f-475b-a249-0be7aa1fd9ac",
-      "name": "Separar envios",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2540,
-        800
-      ]
-    },
-    {
-      "parameters": {
         "method": "POST",
         "url": "https://waba-v2.360dialog.io/messages",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.corpo) }}",
-        "options": {
-          "batching": {
-            "batch": {
-              "batchSize": 1,
-              "batchInterval": 1000
-            }
-          }
-        }
+        "jsonBody": "={{ JSON.stringify($('Montar envios').first().json.textos[0]) }}",
+        "options": {}
       },
-      "id": "1faf5901-c4db-49ba-8c43-ce5249438fc7",
-      "name": "Enviar partes pela 360dialog",
+      "id": "bf4feff2-473a-4def-98a8-472e71278477",
+      "name": "Enviar parte 1",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2780,
+        2540,
         800
       ],
       "credentials": {
@@ -523,14 +507,14 @@
     },
     {
       "parameters": {
-        "jsCode": "{{lib:conversa}}\n\n// Respostas da 360dialog na ordem dos envios (o HTTP devolve um item por envio, com erro ou não).\nconst c = $('Montar envios').first().json;\nconst envios = $('Separar envios').all().map((x) => x.json);\nconst respostas = $input.all().map((x) => x.json);\nconst resultados = [];\nenvios.forEach((e, i) => { if (e.tipo === 'texto') resultados.push(respostas[i] || {}); });\nconst enviada = respostas.length === envios.length && resultados.length === c.partes.length && respostaEnviada(resultados);\nconst { envios: _envios, digitando, ...resto } = c;\nreturn [{ json: { ...resto, enviada, wa_ids: enviada ? resultados.map((r) => r.messages[0].id) : [] }, pairedItem: { item: 0 } }];"
+        "jsCode": "// Parte 1: guarda a resposta da 360dialog e decide se há próxima (só se esta saiu com id).\nconst c = $('Montar envios').first().json;\nconst r = $input.first().json;\nconst ok = !!(r && Array.isArray(r.messages) && r.messages[0] && typeof r.messages[0].id === 'string' && r.messages[0].id);\nconst resultados = [...c.resultados, r];\nreturn [{ json: { ...c, resultados, mais: ok && c.textos.length > 1 }, pairedItem: { item: 0 } }];"
       },
-      "id": "e847f87d-1fd7-4e80-b10c-ec903deb0023",
-      "name": "Conferir envio",
+      "id": "d40391a9-cddc-43e1-a03d-06eb7c794de1",
+      "name": "Conferir parte 1",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3020,
+        2780,
         800
       ]
     },
@@ -545,7 +529,330 @@
           },
           "conditions": [
             {
-              "id": "083f95a4-ff51-4c55-90ff-0098725f3ff0",
+              "id": "fd5cdf97-b70d-4a6b-b244-ce06df14edfe",
+              "leftValue": "={{ $json.mais === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "96728ed0-9c26-4869-b440-a18ea37a4116",
+      "name": "Enviar parte 2?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3020,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "a2a8bec6-954e-477c-b054-60a7320e1473",
+      "name": "Esperar 1 s (parte 2)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3260,
+        800
+      ],
+      "webhookId": "b07c3166-f968-4f44-aa59-66d8cd8903a4"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9a634e0d-807d-4879-bafe-3b66d00cedec",
+              "leftValue": "={{ $json.digitando !== null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8d1e54b9-422f-4e9c-a7ec-72d62c7a43f4",
+      "name": "Digitando antes da parte 2?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3500,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://waba-v2.360dialog.io/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Montar envios').first().json.digitando) }}",
+        "options": {}
+      },
+      "id": "91f98b12-7134-4fda-9a16-77d67956666b",
+      "name": "Mostrar digitando (parte 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        620
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://waba-v2.360dialog.io/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Conferir parte 1').first().json.textos[1]) }}",
+        "options": {}
+      },
+      "id": "604b386e-3f8b-464d-9c10-a33423b9ad63",
+      "name": "Enviar parte 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3980,
+        800
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parte 2: guarda a resposta da 360dialog e decide se há próxima (só se esta saiu com id).\nconst c = $('Conferir parte 1').first().json;\nconst r = $input.first().json;\nconst ok = !!(r && Array.isArray(r.messages) && r.messages[0] && typeof r.messages[0].id === 'string' && r.messages[0].id);\nconst resultados = [...c.resultados, r];\nreturn [{ json: { ...c, resultados, mais: ok && c.textos.length > 2 }, pairedItem: { item: 0 } }];"
+      },
+      "id": "8507ba90-c235-473a-933d-15bb834970ef",
+      "name": "Conferir parte 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4220,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d4f53ad8-566c-4f39-94ec-351173e22d88",
+              "leftValue": "={{ $json.mais === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "17e63760-07d6-4a3c-ab1a-e2198037c474",
+      "name": "Enviar parte 3?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4460,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "c57f8415-1852-4838-9e5c-12f5eec476ab",
+      "name": "Esperar 1 s (parte 3)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4700,
+        800
+      ],
+      "webhookId": "69009752-82d9-4cd3-aeb9-7d5878d4e19f"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "94b34661-e202-452d-a049-151cca3d3142",
+              "leftValue": "={{ $json.digitando !== null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c2255a76-4623-41b6-9a84-f0964968a543",
+      "name": "Digitando antes da parte 3?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4940,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://waba-v2.360dialog.io/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Montar envios').first().json.digitando) }}",
+        "options": {}
+      },
+      "id": "76998c16-78b6-457e-94fe-38022d1e9347",
+      "name": "Mostrar digitando (parte 3)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5180,
+        620
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://waba-v2.360dialog.io/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Conferir parte 2').first().json.textos[2]) }}",
+        "options": {}
+      },
+      "id": "62bddc3d-63db-4038-9b10-dfb745c4994d",
+      "name": "Enviar parte 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5420,
+        800
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Espontone | 360dialog"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parte 3: guarda a resposta da 360dialog e decide se há próxima (só se esta saiu com id).\nconst c = $('Conferir parte 2').first().json;\nconst r = $input.first().json;\nconst ok = !!(r && Array.isArray(r.messages) && r.messages[0] && typeof r.messages[0].id === 'string' && r.messages[0].id);\nconst resultados = [...c.resultados, r];\nreturn [{ json: { ...c, resultados, mais: ok && c.textos.length > 3 }, pairedItem: { item: 0 } }];"
+      },
+      "id": "6c9863dd-dc82-40e2-aaf9-0dba6d405320",
+      "name": "Conferir parte 3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5660,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:conversa}}\n\n// Chega da última parte enviada ou da primeira que falhou: usa só a entrada, que já traz a conversa e as respostas.\nconst c = $input.first().json;\nconst resultados = Array.isArray(c.resultados) ? c.resultados : [];\nconst enviada = resultados.length === c.partes.length && respostaEnviada(resultados);\nconst { textos, resultados: _resultados, digitando, mais, ...resto } = c;\nreturn [{ json: { ...resto, enviada, wa_ids: enviada ? resultados.map((r) => r.messages[0].id) : [] }, pairedItem: { item: 0 } }];"
+      },
+      "id": "faa735e3-be7a-4f2d-a31e-22ea2b1828f5",
+      "name": "Conferir envio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5900,
+        1060
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "da6d30b3-5eee-4276-8258-c1964d0dc0d9",
               "leftValue": "={{ $json.enviada === true }}",
               "rightValue": "",
               "operator": {
@@ -559,7 +866,7 @@
         },
         "options": {}
       },
-      "id": "e2d9b0c4-1ca8-4b5a-9b03-2e33b1afc716",
+      "id": "3d1b05e8-eaa2-4438-b240-28a38227e3db",
       "name": "Resposta enviada?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -572,7 +879,7 @@
       "parameters": {
         "jsCode": "{{lib:conversa}}\n\n// Uma linha por parte, com o wa_message_id real; token em todas; fontes na última.\nconst c = $input.first().json;\nreturn registrosDaResposta(c).map((payload) => ({ json: { payload }, pairedItem: { item: 0 } }));"
       },
-      "id": "96f30795-65f8-4e56-a111-44a51871aa4d",
+      "id": "ed6e288d-dfc7-41d5-881f-03a455ba4f0f",
       "name": "Montar registros da resposta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -589,7 +896,7 @@
           "queryReplacement": "={{ [JSON.stringify($json.payload)] }}"
         }
       },
-      "id": "daabacae-3c7b-4e51-bcd2-cf778c6db80d",
+      "id": "38e7d608-08fb-4ae9-b940-6991a44c8688",
       "name": "Registrar resposta no banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -607,7 +914,7 @@
       "parameters": {
         "jsCode": "{{lib:interesse}}\n\nconst PROMPT = {{prompt:interesse}};\n// Um item só por conversa (a entrada traz uma linha por parte registrada).\nconst c = $('Conferir envio').first().json;\nreturn [{ json: {\n  atendimento_id: c.atendimento_id,\n  status: c.contexto && c.contexto.status ? c.contexto.status : null,\n  mensagens: mensagensInteresse(PROMPT, c.contexto, c.resposta),\n}, pairedItem: { item: 0 } }];"
       },
-      "id": "ddbb2aa9-328e-4512-8383-e6fc56b6ba5a",
+      "id": "1273212a-9176-4916-b828-c149d0d10ebd",
       "name": "Montar mensagens do extrator",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -625,9 +932,11 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.2, max_tokens: 300, response_format: { type: 'json_object' }, messages: $json.mensagens }) }}",
-        "options": {}
+        "options": {
+          "timeout": 20000
+        }
       },
-      "id": "36cac576-2a17-4707-a05f-e9c2cace0017",
+      "id": "55eb49fb-9063-419d-ab7f-f8f532899296",
       "name": "Extrair interesse (OpenAI)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -647,9 +956,9 @@
     },
     {
       "parameters": {
-        "jsCode": "{{lib:interesse}}\n\nconst c = $('Montar mensagens do extrator').first().json;\nconst r = $input.first().json;\nconst conteudo = r && r.choices && r.choices[0] && r.choices[0].message ? r.choices[0].message.content : null;\nlet obj = null;\ntry { obj = JSON.parse(conteudo); } catch (e) { obj = null; }\nconst ok = obj !== null && typeof obj === 'object' && !Array.isArray(obj);\nconst v = validarInteresse(obj);\n// Distribuição só para quem ainda está com a IA (status do contexto desta conversa).\nconst pedir = ok && v.distribuir && ['novo', 'em_conversa'].includes(c.status);\nreturn [{ json: { atendimento_id: c.atendimento_id, ok, interesse: v.interesse, resumo: v.resumo, pedir }, pairedItem: { item: 0 } }];"
+        "jsCode": "{{lib:interesse}}\n\nconst c = $('Montar mensagens do extrator').first().json;\nconst r = $input.first().json;\nconst conteudo = r && r.choices && r.choices[0] && r.choices[0].message ? r.choices[0].message.content : null;\nlet obj = null;\ntry { obj = JSON.parse(conteudo); } catch (e) { obj = null; }\nconst ok = obj !== null && typeof obj === 'object' && !Array.isArray(obj);\nconst v = validarInteresse(obj);\n// Distribuição só para quem ainda está com a IA (status do contexto desta conversa).\n// Pedido de pessoa, reclamação ou irritação: pediu_humano; senão, interesse claro.\nconst pedir = ok && (v.distribuir || v.pedir_corretor) && ['novo', 'em_conversa'].includes(c.status);\nconst motivo = v.pedir_corretor ? 'pediu_humano' : 'interesse_claro';\nreturn [{ json: { atendimento_id: c.atendimento_id, ok, interesse: v.interesse, resumo: v.resumo, pedir, motivo }, pairedItem: { item: 0 } }];"
       },
-      "id": "1a7d39f1-89da-4ed6-a02a-ea5864bf58f4",
+      "id": "3d041056-ffde-430c-be49-c1ca49db2e28",
       "name": "Validar interesse",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -669,7 +978,7 @@
           },
           "conditions": [
             {
-              "id": "5f47cd1e-0781-477e-a3ed-54051198dd05",
+              "id": "6cc7dfed-edc3-4359-bcb5-1256f4a90a2b",
               "leftValue": "={{ $json.ok === true }}",
               "rightValue": "",
               "operator": {
@@ -683,7 +992,7 @@
         },
         "options": {}
       },
-      "id": "648f9160-52c3-4ed4-af97-f335a1d45db1",
+      "id": "ebf98d90-7809-4475-8f76-e3bec8c913d7",
       "name": "Interesse ok?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -700,7 +1009,7 @@
           "queryReplacement": "={{ [$json.atendimento_id, JSON.stringify($json.interesse), $json.resumo ?? ''] }}"
         }
       },
-      "id": "e93bfd75-e04a-4de5-a9cc-e4af80adcd0b",
+      "id": "578200c0-4f15-48b9-9a3b-120f3d08d4c2",
       "name": "Atualizar interesse no banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -725,7 +1034,7 @@
           },
           "conditions": [
             {
-              "id": "24e8e862-eac8-4764-84b0-039767029bb7",
+              "id": "fc738d63-3542-49d6-bfcc-835df2450faf",
               "leftValue": "={{ $('Validar interesse').first().json.pedir === true }}",
               "rightValue": "",
               "operator": {
@@ -739,7 +1048,7 @@
         },
         "options": {}
       },
-      "id": "90a152b5-7ebc-48c5-bf82-6d88d2482130",
+      "id": "dacee2c5-744a-450c-bb8d-d905a560b477",
       "name": "Pedir distribuição?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -753,10 +1062,10 @@
         "operation": "executeQuery",
         "query": "select public.atend_pedir_distribuicao($1::uuid, $2)",
         "options": {
-          "queryReplacement": "={{ [$('Validar interesse').first().json.atendimento_id, 'interesse_claro'] }}"
+          "queryReplacement": "={{ [$('Validar interesse').first().json.atendimento_id, $('Validar interesse').first().json.motivo] }}"
         }
       },
-      "id": "a820e6ba-33ae-4cd8-b6d8-fa764b37572c",
+      "id": "1d219385-770c-44cc-bb76-726edf81bf74",
       "name": "Pedir distribuição ao banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -776,7 +1085,7 @@
         "height": 160,
         "width": 420
       },
-      "id": "16449cdd-fd73-4ca9-9627-67d3fba75137",
+      "id": "aa655b46-8267-46f6-935f-4bc991bc3935",
       "name": "Nota: uma conversa por vez",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -791,7 +1100,7 @@
         "height": 120,
         "width": 420
       },
-      "id": "f9f15bda-5806-4b12-a64c-f583e345e0dd",
+      "id": "cd76e635-65fc-4913-84df-cb070d51eb60",
       "name": "Nota: registro só depois do envio",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -1040,7 +1349,7 @@
         ],
         [
           {
-            "node": "Separar envios",
+            "node": "Enviar parte 1",
             "type": "main",
             "index": 0
           }
@@ -1051,25 +1360,185 @@
       "main": [
         [
           {
-            "node": "Separar envios",
+            "node": "Enviar parte 1",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Separar envios": {
+    "Enviar parte 1": {
       "main": [
         [
           {
-            "node": "Enviar partes pela 360dialog",
+            "node": "Conferir parte 1",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Enviar partes pela 360dialog": {
+    "Conferir parte 1": {
+      "main": [
+        [
+          {
+            "node": "Enviar parte 2?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar parte 2?": {
+      "main": [
+        [
+          {
+            "node": "Esperar 1 s (parte 2)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conferir envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 1 s (parte 2)": {
+      "main": [
+        [
+          {
+            "node": "Digitando antes da parte 2?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digitando antes da parte 2?": {
+      "main": [
+        [
+          {
+            "node": "Mostrar digitando (parte 2)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar parte 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mostrar digitando (parte 2)": {
+      "main": [
+        [
+          {
+            "node": "Enviar parte 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar parte 2": {
+      "main": [
+        [
+          {
+            "node": "Conferir parte 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir parte 2": {
+      "main": [
+        [
+          {
+            "node": "Enviar parte 3?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar parte 3?": {
+      "main": [
+        [
+          {
+            "node": "Esperar 1 s (parte 3)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conferir envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 1 s (parte 3)": {
+      "main": [
+        [
+          {
+            "node": "Digitando antes da parte 3?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digitando antes da parte 3?": {
+      "main": [
+        [
+          {
+            "node": "Mostrar digitando (parte 3)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar parte 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mostrar digitando (parte 3)": {
+      "main": [
+        [
+          {
+            "node": "Enviar parte 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar parte 3": {
+      "main": [
+        [
+          {
+            "node": "Conferir parte 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir parte 3": {
       "main": [
         [
           {

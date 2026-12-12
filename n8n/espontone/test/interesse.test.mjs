@@ -31,6 +31,12 @@ test('pronto_para_corretor sem objetivo nem dormitórios -> distribuir false', (
   assert.equal(validarInteresse({ interesse: { objetivo: 'investimento' }, pronto_para_corretor: 'true' }).distribuir, false);
 });
 
+test('pedir_corretor: só o booleano true conta, independe de objetivo/dormitórios', () => {
+  assert.equal(validarInteresse({ interesse: {}, pedir_corretor: true }).pedir_corretor, true);
+  assert.equal(validarInteresse({ interesse: {}, pedir_corretor: true }).distribuir, false);
+  for (const v of ['true', 1, null, undefined, false]) assert.equal(validarInteresse({ interesse: {}, pedir_corretor: v }).pedir_corretor, false, String(v));
+});
+
 test('resumo: até 300 caracteres, sem telefone nem e-mail; vazio vira null', () => {
   const r = validarInteresse({ interesse: {}, resumo: 'Ana (ana@x.com, 11 98888-7777) quer 3 dorms. ' + 'x'.repeat(400) });
   assert.ok(r.resumo.length <= 300);
@@ -40,7 +46,7 @@ test('resumo: até 300 caracteres, sem telefone nem e-mail; vazio vira null', ()
 
 test('entrada inválida: interesse vazio, resumo null, distribuir false', () => {
   for (const v of [null, undefined, 'texto', 42, [], { interesse: 'x' }]) {
-    assert.deepEqual(validarInteresse(v), { interesse: {}, resumo: null, distribuir: false }, JSON.stringify(v));
+    assert.deepEqual(validarInteresse(v), { interesse: {}, resumo: null, distribuir: false, pedir_corretor: false }, JSON.stringify(v));
   }
 });
 

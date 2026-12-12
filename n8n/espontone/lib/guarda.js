@@ -2,9 +2,10 @@
 // Barrou: a resposta inteira vira a frase fixa (Review Focus 5).
 const FRASE_BARRADA = 'Essa informação o corretor passa para você. Quer que eu chame um corretor agora?';
 const REGRAS = [
-  ['preco', /R\$|reais|\bmil\b.*(entrada|parcela)/i],
-  ['telefone', /\d{2}\s?\d{4,5}-?\d{4}/],
-  ['link', /https?:\/\/|www\./i],
+  // "2 mil m²" também cai aqui (falso positivo aceito: vira a frase fixa)
+  ['preco', /R\$|reais|\bmil\b.*(entrada|parcela)|\d\s*(mil|k)\b/i],
+  ['telefone', /\d{2}\s?\d{4,5}-?\d{4}|\(?\d{2}\)?\s?9?\d{4}-?\d{4}|\b\d{4,5}-\d{4}\b/],
+  ['link', /https?:\/\/|www\.|wa\.me|\b[\w-]+\.(com|net|org|me|io)(\.br)?\b/i],
   ['nome_proibido', /landscape/i],
 ];
 

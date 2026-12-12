@@ -56,6 +56,7 @@ function blocoContexto(c) {
     `corretor_primeiro_nome: ${c.corretor_primeiro_nome || 'nenhum'}`,
     `interesse: ${JSON.stringify(c.interesse || {})}`,
     `resumo: ${c.resumo_ia || 'nenhum'}`,
+    `lacuna_registrada: ${c.lacuna_registrada === true ? 'sim' : 'não'}`,
   ];
   return linhas.join('\n');
 }
