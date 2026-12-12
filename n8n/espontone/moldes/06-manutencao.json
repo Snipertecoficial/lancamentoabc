@@ -1,0 +1,321 @@
+{
+  "name": "Espontone | 06 Manutenção",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "ab3f04bc-bca1-46c7-979f-c175c38130d0",
+      "name": "Todo dia às 03:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_assinar($1)",
+        "options": {
+          "queryReplacement": "={{ ['e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'] }}"
+        }
+      },
+      "id": "1719dac0-2230-4f51-8418-0007143560f1",
+      "name": "Assinar limpeza",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        260,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// A assinatura é sobre o sha256 de \"\" (corpo vazio do POST /limpar); o segredo nunca passa pelo n8n.\nconst a = $input.first().json.atend_assinar;\nif (!a || !a.ts || !a.sig) return [{ json: { ok: false } }];\nreturn [{ json: { ok: true, ts: String(a.ts), sig: a.sig } }];"
+      },
+      "id": "f1bc0060-add7-493e-bdfa-68cf9e1c7190",
+      "name": "Conferir assinatura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "84f99830-d70b-4838-8486-204583b346dd",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5635105e-3c12-40d9-bdc7-8a6ef9aba454",
+      "name": "Assinatura ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://cnsmmwbqfbaimwexmtkx.supabase.co/functions/v1/atend-prints/limpar",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-atend-ts",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "x-atend-sig",
+              "value": "={{ $json.sig }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "6b97b4ef-7600-4053-a8f3-38449c14f3f8",
+      "name": "Limpar prints vencidos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        220
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// A Edge Function responde {\"apagados\": N}. Qualquer outra coisa (inclusive erro de rede ou 401) é falha.\nconst r = $input.first().json;\nreturn [{ json: { ok: typeof r.apagados === 'number' } }];"
+      },
+      "id": "94bdf193-487b-4d91-8c53-f39c92e48717",
+      "name": "Conferir limpeza",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d949df92-6770-4e98-ad3f-185b2e7a4e6b",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "15307b32-cc85-4f98-a722-9eebe14e9da9",
+      "name": "Limpeza ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_erro_n8n($1, $2, $3)",
+        "options": {
+          "queryReplacement": "={{ ['Espontone | 06 Manutenção', 'assinatura', 'falha ao assinar a limpeza dos prints vencidos'] }}"
+        }
+      },
+      "id": "f5e88850-356a-43e1-9567-2155c377c4b6",
+      "name": "Registrar erro de assinatura",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1040,
+        460
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_erro_n8n($1, $2, $3)",
+        "options": {
+          "queryReplacement": "={{ ['Espontone | 06 Manutenção', 'limpeza', 'falha ao chamar a limpeza dos prints vencidos'] }}"
+        }
+      },
+      "id": "649fa70c-1707-463d-8487-e85cd7c3cc51",
+      "name": "Registrar erro de limpeza",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1820,
+        340
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Todo dia às 03:30": {
+      "main": [
+        [
+          {
+            "node": "Assinar limpeza",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar limpeza": {
+      "main": [
+        [
+          {
+            "node": "Conferir assinatura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir assinatura": {
+      "main": [
+        [
+          {
+            "node": "Assinatura ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinatura ok?": {
+      "main": [
+        [
+          {
+            "node": "Limpar prints vencidos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar erro de assinatura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpar prints vencidos": {
+      "main": [
+        [
+          {
+            "node": "Conferir limpeza",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir limpeza": {
+      "main": [
+        [
+          {
+            "node": "Limpeza ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpeza ok?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Registrar erro de limpeza",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  }
+}

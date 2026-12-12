@@ -1,0 +1,344 @@
+{
+  "name": "Espontone | 05 Base de conhecimento",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Base de conhecimento da IA",
+        "formDescription": "Cole um documento para a IA usar nas conversas com os leads. Não coloque preço, telefone nem e-mail. Documento com o mesmo título substitui o anterior. Texto de até 60.000 caracteres.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Título",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Fonte",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Responsável",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Válido até",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Usar quando",
+              "fieldType": "textarea",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Não usar para",
+              "fieldType": "textarea",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Texto",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "authentication": "basicAuth",
+        "options": {}
+      },
+      "id": "823f6411-cce7-4e81-a870-eed6ce5a0a90",
+      "name": "Formulário da base",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "e91cd38d-61c3-4b18-8abf-6b71f745b282",
+      "credentials": {
+        "httpBasicAuth": {
+          "name": "Espontone | Formulário base"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:trechos}}\n\n// Recusas (preço, telefone, e-mail, nome proibido, campo vazio, data, tamanho) vêm antes de qualquer chamada externa.\nconst j = $input.first().json;\nconst campos = { titulo: j['Título'], fonte: j['Fonte'], responsavel: j['Responsável'], valido_ate: j['Válido até'], usar_quando: j['Usar quando'], nao_usar_para: j['Não usar para'], texto: j['Texto'] };\nconst hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });\nconst r = conferir(campos, hoje);\nif (!r.ok) return [{ json: { ok: false, mensagem: r.mensagem } }];\nconst trechos = cortar(r.texto);\nif (!trechos.length) return [{ json: { ok: false, mensagem: 'Preencha título, fonte, responsável, válido até e o texto.' } }];\nreturn [{ json: { ok: true, doc: r.doc, trechos } }];"
+      },
+      "id": "df8a2b4d-c024-4c0a-8f89-b96f15e8819c",
+      "name": "Conferir e cortar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c27a2757-3959-4adb-af65-245c0e63d6a1",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8fda3523-3f88-47d6-9870-470f9e1f16a3",
+      "name": "Documento aceito?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-small', input: $json.trechos.map((t) => t.conteudo) }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "1df3e74e-daa1-4cee-a676-14ca21bbab3e",
+      "name": "Gerar embeddings (OpenAI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        220
+      ],
+      "credentials": {
+        "openAiApi": {
+          "name": "Espontone | OpenAI"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "{{lib:trechos}}\n\n// Um embedding de 1536 números por trecho, na ordem; qualquer desvio (inclusive erro da OpenAI) e nada é salvo.\nconst antes = $('Conferir e cortar').first().json;\nreturn [{ json: montarSalvamento(antes.doc, antes.trechos, $input.first().json) }];"
+      },
+      "id": "a683c5d9-721c-489c-b5cb-f0dcdcd812ae",
+      "name": "Juntar embeddings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fbb2ab03-5dc0-44b9-be65-1a1e610b445e",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "812afc8c-5616-40ee-98ce-e64c760c8947",
+      "name": "Embeddings ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_conhecimento_salvar($1::jsonb, $2::jsonb)",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.p_doc), JSON.stringify($json.p_trechos)] }}"
+        }
+      },
+      "id": "86c0a32b-293c-4b4c-a186-a028f34cca02",
+      "name": "Salvar documento",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1560,
+        140
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Resposta final do formulário. Falha do banco: mensagem fixa (o erro pode citar o conteúdo do documento).\nconst id = $input.first().json.atend_conhecimento_salvar;\nif (typeof id !== 'string' || !id) return [{ json: { formSubmittedText: 'Não consegui processar o documento agora. Tente de novo em instantes.' } }];\nconst n = $('Juntar embeddings').first().json.p_trechos.length;\nreturn [{ json: { formSubmittedText: n === 1 ? 'Documento salvo com 1 trecho.' : 'Documento salvo com ' + n + ' trechos.' } }];"
+      },
+      "id": "193675ed-fef0-475a-beda-00882624c024",
+      "name": "Conferir salvamento",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recusa ou falha dos embeddings: a mensagem vira a resposta do formulário.\nreturn [{ json: { formSubmittedText: String($input.first().json.mensagem) } }];"
+      },
+      "id": "8a5e1dc8-7b5c-46b2-ac39-cc1e53a68cf5",
+      "name": "Mostrar mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Formulário da base": {
+      "main": [
+        [
+          {
+            "node": "Conferir e cortar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir e cortar": {
+      "main": [
+        [
+          {
+            "node": "Documento aceito?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documento aceito?": {
+      "main": [
+        [
+          {
+            "node": "Gerar embeddings (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mostrar mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar embeddings (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Juntar embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar embeddings": {
+      "main": [
+        [
+          {
+            "node": "Embeddings ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings ok?": {
+      "main": [
+        [
+          {
+            "node": "Salvar documento",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mostrar mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salvar documento": {
+      "main": [
+        [
+          {
+            "node": "Conferir salvamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  }
+}
