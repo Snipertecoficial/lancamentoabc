@@ -4,11 +4,24 @@
 const MAX_RESUMO = 300;
 const MAX_TEXTO = 100;
 
-const texto = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, MAX_TEXTO) : undefined);
+// texto livre que vai ao corretor: se citar preço, o campo é descartado
+const texto = (v) => (typeof v === 'string' && v.trim() && !temPreco(v) ? v.trim().slice(0, MAX_TEXTO) : undefined);
 const numeroEm = (permitidos) => (v) => {
   const n = typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : v;
   return permitidos.includes(n) ? n : undefined;
 };
+// Preço sem "R$": milhar com ponto ou espaço (450.000, 380 000; medida como 1.200 m² não conta), milhão/mil/mi, entrada/parcela/sinal com número.
+// Cópia nas libs guarda, trechos e interesse (um nó Code só recebe uma lib); os testes de cada uma cobrem os mesmos casos.
+const RE_PRECO = [
+  /R\$|\breais\b/i,
+  /\b\d{1,3}(?:\.\d{3})+(?!\d)(?!\s*(?:m²|m2|metros))/i,
+  /\b\d{1,3}(?: \d{3})+(?!\d)(?!\s*(?:m²|m2|metros))/i,
+  /milh(?:ão|ao|ões|oes)(?![a-zà-ú])/i,
+  /\d\s*(?:mil|k|mi)\b(?!\s*(?:m²|m2|metros|unidades|pessoas|habitantes))/i,
+  /%\s*de\s+entrada|\bentrada(?:\s+(?:é\s+)?(?:de|a partir de|mínima de|minima de)|\s*:)\s*\d|\d\s*%\s*(?:de\s+)?(?:entrada|sinal|desconto|parcela)/i,
+  /\bparcelas?(?:\s+(?:mensais\s+)?(?:de|a partir de)|\s*:)\s*\d|\b\d+\s*parcelas?\b|\bsinal(?:\s+de|\s*:)\s*\d/i,
+];
+const temPreco = (t) => RE_PRECO.some((re) => re.test(t));
 const VALIDAR = {
   objetivo: (v) => (v === 'moradia' || v === 'investimento' ? v : undefined),
   dormitorios: numeroEm([2, 3]),
@@ -28,13 +41,13 @@ function validarInteresse(json) {
   const vazio = { interesse: {}, resumo: null, distribuir: false, pedir_corretor: false };
   if (!json || typeof json !== 'object' || Array.isArray(json)) return vazio;
   const bruto = json.interesse && typeof json.interesse === 'object' && !Array.isArray(json.interesse) ? json.interesse : null;
-  if (!bruto) return vazio;
+  if (!bruto) return { ...vazio, pedir_corretor: json.pedir_corretor === true };
   const interesse = {};
   for (const [chave, validar] of Object.entries(VALIDAR)) {
     const v = validar(bruto[chave]);
     if (v !== undefined) interesse[chave] = v;
   }
-  const r = typeof json.resumo === 'string' ? semContato(json.resumo.trim()).slice(0, MAX_RESUMO).trim() : '';
+  const r = typeof json.resumo === 'string' && !temPreco(json.resumo) ? semContato(json.resumo.trim()).slice(0, MAX_RESUMO).trim() : '';
   const distribuir = json.pronto_para_corretor === true && (interesse.objetivo !== undefined || interesse.dormitorios !== undefined);
   return { interesse, resumo: r || null, distribuir, pedir_corretor: json.pedir_corretor === true };
 }

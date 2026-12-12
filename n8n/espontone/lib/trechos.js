@@ -10,6 +10,18 @@ const MSG_FALHA = 'Não consegui processar o documento agora. Tente de novo em i
 // Mesma máscara do banco (atend_mascarar): 8+ dígitos com espaço, ponto, parêntese ou hífen entre eles, e e-mail.
 const RE_TELEFONE = /\+?\(?[0-9]([\s.()-]*[0-9]){7,}/;
 const RE_EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+// Preço sem "R$": milhar com ponto ou espaço (450.000, 380 000; medida como 1.200 m² não conta), milhão/mil/mi, entrada/parcela/sinal com número.
+// Cópia nas libs guarda, trechos e interesse (um nó Code só recebe uma lib); os testes de cada uma cobrem os mesmos casos.
+const RE_PRECO = [
+  /R\$|\breais\b/i,
+  /\b\d{1,3}(?:\.\d{3})+(?!\d)(?!\s*(?:m²|m2|metros))/i,
+  /\b\d{1,3}(?: \d{3})+(?!\d)(?!\s*(?:m²|m2|metros))/i,
+  /milh(?:ão|ao|ões|oes)(?![a-zà-ú])/i,
+  /\d\s*(?:mil|k|mi)\b(?!\s*(?:m²|m2|metros|unidades|pessoas|habitantes))/i,
+  /%\s*de\s+entrada|\bentrada(?:\s+(?:é\s+)?(?:de|a partir de|mínima de|minima de)|\s*:)\s*\d|\d\s*%\s*(?:de\s+)?(?:entrada|sinal|desconto|parcela)/i,
+  /\bparcelas?(?:\s+(?:mensais\s+)?(?:de|a partir de)|\s*:)\s*\d|\b\d+\s*parcelas?\b|\bsinal(?:\s+de|\s*:)\s*\d/i,
+];
+const temPreco = (t) => RE_PRECO.some((re) => re.test(t));
 const RE_NOME = /landscape/i;
 const CAMPOS_TEXTO = ['titulo', 'fonte', 'responsavel', 'usar_quando', 'nao_usar_para', 'texto'];
 
@@ -71,7 +83,7 @@ function conferir(campos, hoje) {
   const v = {};
   for (const k of [...CAMPOS_TEXTO, 'valido_ate']) v[k] = texto(c[k]);
   for (const k of CAMPOS_TEXTO) {
-    if (v[k].includes('R$') || RE_TELEFONE.test(v[k])) return { ok: false, mensagem: MSG_PRECO };
+    if (temPreco(v[k]) || RE_TELEFONE.test(v[k])) return { ok: false, mensagem: MSG_PRECO };
   }
   for (const k of CAMPOS_TEXTO) {
     if (RE_EMAIL.test(v[k])) return { ok: false, mensagem: MSG_EMAIL };

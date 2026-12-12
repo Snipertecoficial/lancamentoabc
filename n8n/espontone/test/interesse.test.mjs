@@ -62,3 +62,22 @@ test('mensagensInteresse: system = prompt; user traz interesse atual, conversa e
   assert.match(m[1].content, /Lead: quero 3 dorms\nAssistente: certo\nAssistente: resposta nova/);
   assert.doesNotMatch(m[1].content, /nao entra/);
 });
+
+test('M4: pedir_corretor sobrevive quando interesse vem nulo ou ausente', () => {
+  for (const j of [{ interesse: null, pedir_corretor: true }, { pedir_corretor: true }]) {
+    assert.deepEqual(validarInteresse(j), { interesse: {}, resumo: null, distribuir: false, pedir_corretor: true }, JSON.stringify(j));
+  }
+  assert.equal(validarInteresse({ interesse: null, pedir_corretor: 'true' }).pedir_corretor, false);
+});
+
+test('I3: resumo, região e prazo que citam preço são descartados; os demais ficam', () => {
+  const ruins = ['quer pagar 450.000', 'orçamento de 1,2 milhão', 'entrada de 20%', 'parcelas de 2900', 'tem uns 300k', 'sinal de 10'];
+  for (const t of ruins) {
+    const r = validarInteresse({ interesse: { regiao: t, prazo_compra: t, dormitorios: 3 }, resumo: t });
+    assert.equal(r.resumo, null, t);
+    assert.deepEqual(r.interesse, { dormitorios: 3 }, t);
+  }
+  const bom = validarInteresse({ interesse: { regiao: 'Zona Sul', prazo_compra: 'em 2027' }, resumo: 'Quer 3 dormitórios de 120 m² no andar 15, 2 vagas.' });
+  assert.deepEqual(bom.interesse, { regiao: 'Zona Sul', prazo_compra: 'em 2027' });
+  assert.equal(bom.resumo, 'Quer 3 dormitórios de 120 m² no andar 15, 2 vagas.');
+});

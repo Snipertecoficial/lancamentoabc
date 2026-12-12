@@ -403,3 +403,25 @@ test('06: código dos nós de conferência', () => {
     assert.equal(rodar(manut, 'Conferir limpeza', [{ json: j }], runs)[0].json.ok, false);
   }
 });
+
+// I3: a base também recusa preço sem "R$" (mesmos casos da guarda)
+test('conferir: recusa preço só com números, milhão, entrada, parcela e sinal', () => {
+  const ruins = [
+    'Valor a partir de 450.000, entrada de 20% e 120 parcelas de 2.900.', 'unidades a partir de 380 000', 'sai por 1.200.000',
+    'O m² é 9.800', 'em torno de 1,2 milhão', 'custa 450 mil', 'dá 30% de entrada', 'parcelas de 2900', 'sinal de 10', 'sai em 120 parcelas', 'o valor é de mil reais',
+  ];
+  for (const campo of ['titulo', 'fonte', 'responsavel', 'usar_quando', 'nao_usar_para', 'texto']) {
+    for (const ruim of ruins) {
+      const r = conferir({ ...ok, [campo]: ruim }, HOJE);
+      assert.equal(r.ok, false, `${campo}: ${ruim}`);
+      assert.equal(r.mensagem, MSG_PRECO, `${campo}: ${ruim}`);
+    }
+  }
+});
+
+test('conferir: dormitórios, suítes, metragem, lazer, datas, anos e andar continuam passando', () => {
+  for (const bom of ['2 dormitórios', '3 suítes', '120 m²', '40 espaços de lazer', 'entrega em 12/12/2026', 'entrega em 2027', 'fica no andar 15',
+    'terreno de 1.200 m²', 'entrada de pedestres pela rua lateral', 'mínimo de 20% de área verde']) {
+    assert.equal(conferir({ ...ok, texto: bom }, HOJE).ok, true, bom);
+  }
+});
