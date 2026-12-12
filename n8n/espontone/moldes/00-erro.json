@@ -7,17 +7,23 @@
       "name": "Erro no fluxo",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
-      "position": [0, 0]
+      "position": [
+        0,
+        0
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Só o necessário para diagnóstico: nunca telefone, nome ou conteúdo de mensagem (LGPD).\nconst e = $input.first().json;\nreturn [{ json: {\n  fluxo: e.workflow?.name ?? 'desconhecido',\n  no: e.execution?.lastNodeExecuted ?? 'desconhecido',\n  mensagem: String(e.execution?.error?.message ?? 'sem mensagem').slice(0, 500),\n} }];"
+        "jsCode": "// Só o necessário para diagnóstico: nunca telefone, nome ou conteúdo de mensagem (LGPD).\n// Mascara e-mails e números longos ANTES de cortar, caso a execução de erro fique salva.\nconst mascarar = (t) => String(t ?? 'sem mensagem')\n  .replace(/[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+/g, '***@***')\n  .replace(/\\d{8,}/g, '***')\n  .slice(0, 500);\nconst e = $input.first().json;\nreturn [{ json: {\n  fluxo: e.workflow?.name ?? 'desconhecido',\n  no: e.execution?.lastNodeExecuted ?? 'desconhecido',\n  mensagem: mascarar(e.execution?.error?.message),\n} }];"
       },
       "id": "8a24d9e0-5c13-4b7f-a6d8-2e91b4c3f522",
       "name": "Resumir erro",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [240, 0]
+      "position": [
+        240,
+        0
+      ]
     },
     {
       "parameters": {
@@ -31,15 +37,40 @@
       "name": "Registrar erro no banco",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
-      "position": [480, 0],
+      "position": [
+        480,
+        0
+      ],
       "credentials": {
-        "postgres": { "name": "Espontone | Banco (n8n_atend)" }
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
       }
     }
   ],
   "connections": {
-    "Erro no fluxo": { "main": [[{ "node": "Resumir erro", "type": "main", "index": 0 }]] },
-    "Resumir erro": { "main": [[{ "node": "Registrar erro no banco", "type": "main", "index": 0 }]] }
+    "Erro no fluxo": {
+      "main": [
+        [
+          {
+            "node": "Resumir erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir erro": {
+      "main": [
+        [
+          {
+            "node": "Registrar erro no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
   "active": false,
   "pinData": {},

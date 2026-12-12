@@ -29,6 +29,9 @@ next-env.d.ts
 /build
 dist/
 dist
+# excecao: fluxos n8n montados sao versionados para importacao
+!n8n/espontone/dist/
+!n8n/espontone/dist/**
 
 # Environment files (comprehensive coverage)
 

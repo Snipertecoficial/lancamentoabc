@@ -18,7 +18,7 @@ Lê `moldes/*.json`, troca nos nós Code `{{lib:<arquivo>}}` pelo conteúdo de `
 
 Observação: no Node 24 `node --test <pasta>/` falha (trata a pasta como módulo); use o glob entre aspas. Sem dependência npm.
 
-As regras de `test/estrutura.test.mjs` são funções (`regras`) que devolvem problemas com arquivo + nó. A lista de credenciais permitidas é a constante `CREDENCIAIS_PERMITIDAS` no topo do arquivo.
+As regras ficam em `test/regras.mjs` (funções que devolvem problemas com arquivo + nó); `estrutura.test.mjs` as aplica a todo `dist/*.json` e `regras.test.mjs` prova com fixtures ruins que cada regra pega o caso certo. A lista de credenciais permitidas é a constante `CREDENCIAIS_PERMITIDAS` em `regras.mjs`. Convenção dos módulos `lib/`: terminam com UMA linha `module.exports = { a, b };`. `dist/` é versionado (exceção no `.gitignore`).
 
 ## Como importar (feito pelo dono)
 1. No n8n, Workflows > Import from File, escolhendo `dist/<fluxo>.json`.

@@ -4,11 +4,27 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const RE_LIB = /\{\{lib:([A-Za-z0-9_-]+)\}\}/g;
-const RE_PROMPT = /\{\{prompt:([A-Za-z0-9_-]+)\}\}/g;
+const RE_LIB = /\{\{lib:([^}]*)\}\}/g;
+const RE_PROMPT = /\{\{prompt:([^}]*)\}\}/g;
+const RE_NOME_OK = /^[a-z0-9-]+$/;
+const CONVENCAO = 'convenção: o módulo termina com UMA linha "module.exports = { a, b };" (tudo na mesma linha) e não usa exports.';
 
-export function semExports(codigo) {
-  return codigo.split(/\r?\n/).filter((l) => !/^\s*module\.exports\s*=/.test(l)).join('\n').trim();
+export function semExports(codigo, nome = '') {
+  const linhas = codigo.split(/\r?\n/);
+  const alvo = linhas.filter((l) => /^\s*module\.exports\s*=/.test(l));
+  if (alvo.some((l) => !/=\s*\{.*\}\s*;?\s*$/.test(l))) {
+    throw new Error(`módulo "${nome}": module.exports em mais de uma linha. ${CONVENCAO}`);
+  }
+  const r = linhas.filter((l) => !alvo.includes(l)).join('\n').trim();
+  if (/module\.exports|\bexports\./.test(r)) {
+    throw new Error(`módulo "${nome}": sobrou module.exports/exports. depois de remover a linha final. ${CONVENCAO}`);
+  }
+  return r;
+}
+
+function nomeValido(nome, marcador) {
+  if (!RE_NOME_OK.test(nome)) throw new Error(`marcador inválido: ${marcador} (use só [a-z0-9-])`);
+  return nome;
 }
 
 function ler(caminho, marcador) {
@@ -17,8 +33,8 @@ function ler(caminho, marcador) {
 }
 
 export function injetar(jsCode, base) {
-  let r = jsCode.replace(RE_LIB, (m, nome) => semExports(ler(join(base, 'lib', `${nome}.js`), m)));
-  r = r.replace(RE_PROMPT, (m, nome) => JSON.stringify(ler(join(base, 'prompts', `${nome}.md`), m)));
+  let r = jsCode.replace(RE_LIB, (m, nome) => semExports(ler(join(base, 'lib', `${nomeValido(nome, m)}.js`), m), nome));
+  r = r.replace(RE_PROMPT, (m, nome) => JSON.stringify(ler(join(base, 'prompts', `${nomeValido(nome, m)}.md`), m)));
   return r;
 }
 

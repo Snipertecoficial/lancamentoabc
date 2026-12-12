@@ -41,3 +41,35 @@ test('marcador inexistente sai com código 1 e diz o nome', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /\{\{lib:naoexiste\}\}/);
 });
+
+test('module.exports em várias linhas sai com 1 explicando a convenção', () => {
+  const r = rodar(base('{{lib:m}}', { m: 'function a(){}\nmodule.exports = {\n  a,\n};\n' }));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /convenção/);
+});
+
+test('sobra de exports. no módulo sai com 1', () => {
+  const r = rodar(base('{{lib:m}}', { m: 'exports.a = 1;\nmodule.exports = { b: 2 };\n' }));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /convenção/);
+});
+
+test('nome de marcador fora de [a-z0-9-] sai com 1', () => {
+  const r = rodar(base('{{lib:../segredo}}'));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /marcador inválido/);
+});
+
+test('nome com maiúscula ou sublinhado em prompt também falha', () => {
+  assert.equal(rodar(base('{{prompt:Meu_Prompt}}')).status, 1);
+});
+
+test('00-erro: mascara dígitos longos e e-mails antes do corte', async () => {
+  const { readFileSync } = await import('node:fs');
+  const f = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', '00-erro.json'), 'utf8'));
+  const code = f.nodes.find((n) => n.name === 'Resumir erro').parameters.jsCode;
+  const entrada = { workflow: { name: 'W' }, execution: { lastNodeExecuted: 'N', error: { message: 'falhou joao@ex.com fone 11987654321 ok' } } };
+  const fn = new Function('$input', code);
+  const saida = fn({ first: () => ({ json: entrada }) })[0].json;
+  assert.equal(saida.mensagem, 'falhou ***@*** fone *** ok');
+});
