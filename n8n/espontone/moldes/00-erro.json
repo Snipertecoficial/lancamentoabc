@@ -1,0 +1,52 @@
+{
+  "name": "Espontone | 00 Erro",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "3f6b1c2a-7d41-4e0a-9b52-a1c8e5d07f11",
+      "name": "Erro no fluxo",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Só o necessário para diagnóstico: nunca telefone, nome ou conteúdo de mensagem (LGPD).\nconst e = $input.first().json;\nreturn [{ json: {\n  fluxo: e.workflow?.name ?? 'desconhecido',\n  no: e.execution?.lastNodeExecuted ?? 'desconhecido',\n  mensagem: String(e.execution?.error?.message ?? 'sem mensagem').slice(0, 500),\n} }];"
+      },
+      "id": "8a24d9e0-5c13-4b7f-a6d8-2e91b4c3f522",
+      "name": "Resumir erro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_erro_n8n($1, $2, $3)",
+        "options": {
+          "queryReplacement": "={{ [$json.fluxo, $json.no, $json.mensagem] }}"
+        }
+      },
+      "id": "c7e05b38-1f9a-4d26-8e04-6b3a9d1f7c33",
+      "name": "Registrar erro no banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [480, 0],
+      "credentials": {
+        "postgres": { "name": "Espontone | Banco (n8n_atend)" }
+      }
+    }
+  ],
+  "connections": {
+    "Erro no fluxo": { "main": [[{ "node": "Resumir erro", "type": "main", "index": 0 }]] },
+    "Resumir erro": { "main": [[{ "node": "Registrar erro no banco", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  }
+}
