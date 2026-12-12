@@ -1,0 +1,154 @@
+// Fluxo 01 Entrada (lê dist/01-entrada.json). Docs 360dialog consultadas: ver README.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
+const fluxo = JSON.parse(readFileSync(join(raiz, 'dist', '01-entrada.json'), 'utf8'));
+const nos = fluxo.nodes;
+const por = (nome) => nos.find((n) => n.name === nome);
+const chama = (fn) => nos.filter((n) => n.type === 'n8n-nodes-base.postgres' && new RegExp(`public\\.${fn}\\(`).test(n.parameters.query));
+const codigo = (n) => n.parameters.jsCode;
+const todosCodigos = () => nos.filter((n) => n.type === 'n8n-nodes-base.code').map(codigo).join('\n');
+
+// alcance seguindo as conexões; `semSaida` = pares [nó, índice de saída] ignorados
+function alcance(inicio, semSaida = []) {
+  const visto = new Set();
+  const fila = [inicio];
+  while (fila.length) {
+    const atual = fila.shift();
+    const saidas = fluxo.connections[atual]?.main ?? [];
+    saidas.forEach((destinos, idx) => {
+      if (semSaida.some(([n, i]) => n === atual && i === idx)) return;
+      for (const d of destinos ?? []) if (!visto.has(d.node)) { visto.add(d.node); fila.push(d.node); }
+    });
+  }
+  return visto;
+}
+
+test('webhook POST /espontone-whatsapp com Header Auth, responde na hora', () => {
+  const w = nos.find((n) => n.type === 'n8n-nodes-base.webhook');
+  assert.equal(w.parameters.path, 'espontone-whatsapp');
+  assert.equal(w.parameters.httpMethod, 'POST');
+  assert.equal(w.parameters.authentication, 'headerAuth');
+  assert.equal(w.parameters.responseMode, 'onReceived');
+  assert.equal(w.credentials.httpHeaderAuth.name, 'Espontone | Webhook 360dialog');
+});
+
+test('Execute Workflow aponta para Espontone | 03 Print com os 4 campos', () => {
+  const e = nos.filter((n) => n.type === 'n8n-nodes-base.executeWorkflow');
+  assert.equal(e.length, 1);
+  assert.equal(e[0].parameters.workflowId.cachedResultName, 'Espontone | 03 Print');
+  assert.deepEqual(Object.keys(e[0].parameters.workflowInputs.value).sort(), ['midia_id', 'mime', 'telefone_e164', 'wa_message_id']);
+});
+
+test('ramo lead: registrar entrada -> registrar mensagem -> IF inserida -> pedir distribuição', () => {
+  const [ent] = chama('atend_registrar_entrada');
+  const [msg] = chama('atend_registrar_mensagem');
+  const [ped] = chama('atend_pedir_distribuicao');
+  assert.ok(ent && msg && ped);
+  assert.equal(chama('atend_registrar_mensagem').length, 1);
+  assert.ok(alcance(ent.name).has(msg.name), 'mensagem alcançável a partir da entrada');
+  assert.ok(!alcance(msg.name).has(ent.name), 'entrada não vem depois da mensagem');
+  const inserida = por('Mensagem nova?');
+  assert.match(inserida.parameters.conditions.conditions[0].leftValue, /atend_registrar_mensagem.*inserida/);
+  assert.ok(fluxo.connections[msg.name].main[0].some((d) => d.node === inserida.name), 'mensagem -> IF inserida');
+  assert.ok(alcance(inserida.name).has(ped.name));
+});
+
+test('nada com efeito para o lead antes de inserida = true (webhook repetido)', () => {
+  const [ent] = chama('atend_registrar_entrada');
+  const semVerdadeiro = alcance(ent.name, [['Mensagem nova?', 0]]);
+  for (const n of nos) {
+    const envia = n.type === 'n8n-nodes-base.httpRequest' && /\/messages$/.test(n.parameters.url);
+    const pede = n.type === 'n8n-nodes-base.postgres' && /atend_pedir_distribuicao/.test(n.parameters.query);
+    if (envia || pede) assert.ok(!semVerdadeiro.has(n.name), `${n.name} alcançável sem passar por inserida = true`);
+  }
+  assert.equal(por('Mensagem nova?').type, 'n8n-nodes-base.if');
+  assert.deepEqual(fluxo.connections['Mensagem nova?'].main[1] ?? [], [], 'inserida = false para');
+});
+
+test('convite: atend_responder_convite com 4 parâmetros e dedupe só do banco', () => {
+  const [c] = chama('atend_responder_convite');
+  assert.match(c.parameters.query, /\$1::uuid, \$2, \$3, \$4/);
+  assert.match(c.parameters.options.queryReplacement, /convite_id.*telefone_e164.*resposta.*wa_message_id/);
+  assert.ok(!alcance(c.name).has(chama('atend_registrar_mensagem')[0].name));
+});
+
+test('sem_telefone só registra o erro, sem dado pessoal', () => {
+  const [e] = chama('atend_erro_n8n');
+  assert.match(e.parameters.options.queryReplacement, /Espontone \| 01 Entrada.*sem_telefone.*mensagem sem telefone \(username\)/);
+  assert.deepEqual(alcance(e.name).size, 0);
+});
+
+test('Postgres de leitura com alwaysOutputData', () => {
+  assert.equal(chama('atend_remetente')[0].alwaysOutputData, true);
+});
+
+test('HTTP da 360dialog com retry e credencial por nome', () => {
+  const https = nos.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && n.credentials?.httpHeaderAuth?.name === 'Espontone | 360dialog');
+  assert.ok(https.length >= 3);
+  for (const h of https) {
+    assert.equal(h.retryOnFail, true, h.name);
+    assert.equal(h.maxTries, 3, h.name);
+    assert.equal(h.waitBetweenTries, 2000, h.name);
+    assert.equal(h.credentials.httpHeaderAuth.name, 'Espontone | 360dialog', h.name);
+  }
+  const envio = nos.find((n) => n.parameters.url === 'https://waba-v2.360dialog.io/messages');
+  assert.equal(envio.parameters.method, 'POST');
+});
+
+test('transcrição: whisper-1, pt, multipart, credencial OpenAI', () => {
+  const t = nos.find((n) => n.parameters.url === 'https://api.openai.com/v1/audio/transcriptions');
+  assert.equal(t.parameters.authentication, 'predefinedCredentialType');
+  assert.equal(t.parameters.nodeCredentialType, 'openAiApi');
+  assert.equal(t.credentials.openAiApi.name, 'Espontone | OpenAI');
+  assert.equal(t.parameters.contentType, 'multipart-form-data');
+  const v = Object.fromEntries(t.parameters.bodyParameters.parameters.map((p) => [p.name, p.value]));
+  assert.equal(v.model, 'whisper-1');
+  assert.equal(v.language, 'pt');
+});
+
+test('download do áudio troca o host da Meta pelo da 360dialog', () => {
+  assert.match(todosCodigos(), /lookaside\.fbsbx\.com/);
+  assert.match(todosCodigos(), /waba-v2\.360dialog\.io/);
+  assert.match(todosCodigos(), /25 \* 1024 \* 1024/);
+  assert.match(todosCodigos(), /\[áudio longo\]/);
+});
+
+test('textos fixos exatos', () => {
+  const t = todosCodigos();
+  for (const frase of [
+    'Este número é da assistente da Espontone. Para os seus leads, use os botões dos convites ou o painel.',
+    'Por enquanto eu entendo texto, áudio e imagem. Pode me escrever?',
+    'Tudo certo, o lead seguiu para o próximo corretor.',
+    'O prazo de 30 segundos passou e o lead seguiu para o próximo corretor.',
+    'Mande aqui, em até ',
+    ' segundos, o print do seu primeiro contato com o cliente.',
+  ]) assert.ok(t.includes(frase), frase);
+});
+
+test('Code de convite: aceito traz entrega e prazo; nao_e_seu não responde', () => {
+  const n = por('Texto do convite para o corretor');
+  const rodar = (r) => {
+    const it = { json: { atend_responder_convite: r } };
+    const $ = () => ({ itemMatching: () => ({ json: { telefone_e164: '+5500000000' } }) });
+    return new Function('$input', '$', codigo(n))({ all: () => [it] }, $);
+  };
+  const ok = rodar({ resultado: 'aceito', entrega: { nome: 'Ana', telefone_e164: '+5511900000', link_wa: 'https://wa.me/x', resumo: 'quer 3 dorms', prazo_comprovacao_s: 90 } });
+  assert.equal(ok.length, 1);
+  assert.match(ok[0].json.texto, /Ana/);
+  assert.match(ok[0].json.texto, /Mande aqui, em até 90 segundos, o print do seu primeiro contato com o cliente\./);
+  assert.equal(rodar({ resultado: 'nao_e_seu' }).length, 0);
+  assert.equal(rodar({ resultado: 'recusado' })[0].json.texto, 'Tudo certo, o lead seguiu para o próximo corretor.');
+});
+
+test('Decidir rota usa o módulo rotear injetado', () => {
+  const n = por('Decidir rota');
+  const msg = { tipo: 'texto', telefone_e164: '+5500000000', texto: 'oi' };
+  const $ = () => ({ itemMatching: () => ({ json: msg }) });
+  const r = new Function('$input', '$', codigo(n))({ all: () => [{ json: { atend_remetente: { corretor: false } } }] }, $);
+  assert.equal(r[0].json.rota, 'lead');
+});

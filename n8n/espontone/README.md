@@ -31,3 +31,9 @@ As regras ficam em `test/regras.mjs` (funções que devolvem problemas com arqui
 - `n8n-nodes-base.code`: typeVersion 2 (`Code.node.ts`, `version: [1, 2]`, `defaultVersion: 2`).
 - `n8n-nodes-base.postgres`: typeVersion 2.9 (`Postgres.node.ts`, `defaultVersion: 2.9`); operação `executeQuery`, valores por `options.queryReplacement`. Ajustar se o servidor 2.45 não aceitar 2.9.
 Base: github.com/n8n-io/n8n, `packages/nodes-base/nodes/`. Não foi possível conferir página de docs.n8n.io com typeVersion; a fonte do código foi usada.
+
+## Fluxo 01 Entrada: 360dialog (fontes oficiais)
+- Mídia recebida: `GET https://waba-v2.360dialog.io/{media-id}` devolve `url` (host `lookaside.fbsbx.com`); para baixar, trocar esse host por `https://waba-v2.360dialog.io`, tirar as barras invertidas e fazer GET com o cabeçalho `D360-API-KEY`. O link vale 5 minutos. Fonte: https://docs.360dialog.com/docs/messaging/media/upload-retrieve-or-delete-media.md
+- Webhook com cabeçalho próprio: a 360dialog aceita "header (optional)" ao cadastrar a URL do webhook no Hub, então o `x-espontone-token` pode ser configurado ali. Fonte: https://docs.360dialog.com/docs/hub/webhook-url.md (a página não mostra o formato exato via API).
+- O nó "Chamar fluxo 03 Print" sai sem id de fluxo: depois de importar o 03 Print, escolher o fluxo no nó. O 03 Print precisa de Execute Workflow Trigger com os campos `telefone_e164`, `midia_id`, `mime`, `wa_message_id`.
+- Regra R8: cada nó Code dos moldes recebe no máximo um `{{lib:...}}` (teste `moldes.test.mjs`).

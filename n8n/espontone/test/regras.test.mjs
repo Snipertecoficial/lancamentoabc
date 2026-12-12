@@ -1,7 +1,7 @@
 // Testes das próprias regras: a fixture boa passa; cada fixture ruim falha na regra certa.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { regras, aplicar } from './regras.mjs';
+import { regras, aplicar, umaLibPorCode } from './regras.mjs';
 
 const boa = () => ({
   name: 'Espontone | 99 Teste',
@@ -66,4 +66,14 @@ for (const [nome, [regra, quebrar]] of Object.entries(ruins)) {
 
 test('03-print.json exige saveDataErrorExecution none', () => {
   assert.ok(regras.settings(boa(), '03-print.json').length > 0);
+});
+
+test('R8: dois {{lib:}} no mesmo Code falham; um passa', () => {
+  const f = boa();
+  f.nodes[2].parameters.jsCode = '{{lib:a}}\n{{lib:b}}';
+  const p = umaLibPorCode(f, 'ruim.json');
+  assert.ok(p.length > 0);
+  assert.match(p[0], /ruim\.json/);
+  f.nodes[2].parameters.jsCode = '{{lib:a}}\nreturn [];';
+  assert.deepEqual(umaLibPorCode(f, 'ok.json'), []);
 });

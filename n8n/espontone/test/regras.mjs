@@ -105,3 +105,10 @@ export const regras = {
 export function aplicar(fluxo, arq) {
   return Object.entries(regras).flatMap(([nome, r]) => r(fluxo, arq).map((m) => `[${nome}] ${m}`));
 }
+
+// R8: cada nó Code recebe no máximo um {{lib:...}}. Vale para os MOLDES (no dist os marcadores já foram trocados).
+export function umaLibPorCode(fluxo, arq) {
+  return nos(fluxo)
+    .filter((n) => n.type === 'n8n-nodes-base.code' && (String(n.parameters?.jsCode ?? '').match(/\{\{lib:/g) ?? []).length > 1)
+    .map((n) => `${onde(arq, n)}: mais de um {{lib:}} no mesmo nó Code (máx. 1)`);
+}
