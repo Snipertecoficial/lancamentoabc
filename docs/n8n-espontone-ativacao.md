@@ -18,8 +18,8 @@ Faça os passos na ordem. Senhas e chaves são suas: cole-as direto no n8n ou no
 | Espontone \| 06 Manutenção | hvO9XO0EJPJjFFqL |
 
 ## 1. Liberar o login do banco para o n8n
-O papel `n8n_atend` já tem senha (gerada dentro do banco e guardada no Vault como `atend_n8n_db_senha`), mas ainda está sem login.
-- Autorize o Claude a rodar `alter role n8n_atend login;` na produção, ou rode você mesmo no SQL Editor do Supabase.
+O papel `n8n_atend` tem senha (gerada dentro do banco e guardada no Vault como `atend_n8n_db_senha`).
+- **Feito em 12/12/2026:** login ligado com `alter role n8n_atend login;`. Conferido depois: sem superusuário, sem bypass de RLS, nenhum acesso direto a tabela, só as 18 funções permitidas.
 - O papel só executa as funções `atend_*`. Não lê nem altera tabela nenhuma diretamente.
 
 ## 2. Criar as 5 credenciais no n8n (nomes exatos)
