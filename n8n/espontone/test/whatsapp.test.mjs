@@ -148,3 +148,28 @@ test('corpoDigitando: marca como lida com indicador de digitação', () => {
     messaging_product: 'whatsapp', status: 'read', message_id: 'wamid.X', typing_indicator: { type: 'text' },
   });
 });
+
+test('nome do perfil do contato vai na mensagem (limpo e curto)', () => {
+  const [m] = w.normalizar(fx('texto-anuncio'));
+  assert.equal(m.nome_perfil, 'Sheena Nelson');
+  const corpo = { entry: [{ changes: [{ value: {
+    contacts: [{ wa_id: '5511999990000', profile: { name: '  Ana\n\tPaula  ' + 'x'.repeat(100) } }],
+    messages: [{ id: 'wamid.A', from: '5511999990000', type: 'text', text: { body: 'oi' } }],
+  } }] }] };
+  const [a] = w.normalizar(corpo);
+  assert.equal(a.nome_perfil.startsWith('Ana Paula x'), true);
+  assert.equal(a.nome_perfil.length, 80);
+  const semContato = w.normalizar({ entry: [{ changes: [{ value: { messages: [{ id: 'wamid.B', from: '1', type: 'text', text: { body: 'oi' } }] } }] }] });
+  assert.equal(semContato[0].nome_perfil, undefined);
+});
+
+test('status leva o estado e o motivo da falha', () => {
+  const [s] = w.normalizar(fx('status-entregue'));
+  assert.equal(s.status, 'sent');
+  assert.equal(s.erro, undefined);
+  const [f] = w.normalizar({ entry: [{ changes: [{ value: { statuses: [{
+    id: 'wamid.F', status: 'failed', recipient_id: '5511999990000',
+    errors: [{ code: 131026, title: 'Message undeliverable', message: 'Message undeliverable' }],
+  }] } }] }] });
+  assert.deepEqual([f.tipo, f.status, f.erro], ['status', 'failed', '131026 Message undeliverable']);
+});

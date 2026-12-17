@@ -50,3 +50,13 @@ test('falsos positivos óbvios', () => {
     assert.equal(pediuPessoa(t), true, t);
   }
 });
+
+test('corretor só conta como pedido (menção casual não distribui)', () => {
+  for (const t of ['o corretor liga quando?', 'meu marido é um corretor', 'quando o corretor vai chegar?', 'o corretor disse que tem vaga']) {
+    assert.equal(pediuPessoa(t), false, t);
+  }
+  for (const t of ['corretor', 'Corretor?', 'corretor por favor', 'quero um corretor', 'me passa pro corretor',
+    'pode me passar para um corretor?', 'queria falar com o corretor', 'tem algum corretor ai?']) {
+    assert.equal(pediuPessoa(t), true, t);
+  }
+});

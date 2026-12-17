@@ -52,12 +52,24 @@ function normalizar(corpo) {
     for (const mudanca of mudancas) {
       const valor = mudanca && mudanca.value;
       if (!valor || typeof valor !== 'object') continue;
+      // nome do perfil (contacts[].profile.name) por wa_id: só uma linha, até 80 caracteres
+      const nomes = {};
+      for (const c of Array.isArray(valor.contacts) ? valor.contacts : []) {
+        const nome = c && c.profile && typeof c.profile.name === 'string' ? c.profile.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+        if (c && c.wa_id && nome) nomes[c.wa_id] = nome;
+      }
       for (const m of Array.isArray(valor.messages) ? valor.messages : []) {
-        if (m && typeof m === 'object') saida.push(normalizarMensagem(m));
+        if (!m || typeof m !== 'object') continue;
+        const msg = normalizarMensagem(m);
+        if (m.from && nomes[m.from]) msg.nome_perfil = nomes[m.from];
+        saida.push(msg);
       }
       for (const s of Array.isArray(valor.statuses) ? valor.statuses : []) {
         if (!s || typeof s !== 'object') continue;
-        saida.push({ wa_message_id: s.id, telefone_e164: s.recipient_id ? '+' + s.recipient_id : null, tipo: 'status' });
+        const st = { wa_message_id: s.id, telefone_e164: s.recipient_id ? '+' + s.recipient_id : null, tipo: 'status', status: s.status };
+        const e = Array.isArray(s.errors) && s.errors[0] && typeof s.errors[0] === 'object' ? s.errors[0] : null;
+        if (e) st.erro = [e.code, e.title || e.message].filter((x) => x !== undefined && x !== null && x !== '').join(' ').slice(0, 200);
+        saida.push(st);
       }
     }
   }

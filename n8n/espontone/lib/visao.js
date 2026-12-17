@@ -9,7 +9,7 @@ const TEXTOS_RESPOSTA = {
   valido: 'Print recebido e validado. Bom atendimento!',
   duvidoso: 'Print recebido. Ele vai para a revisão do gestor e o lead continua com você.',
   invalido: 'Não consegui ver a conversa com o cliente nesse print. Mande outro, mostrando o nome ou o número dele.',
-  fora_do_prazo: 'O prazo do print já tinha passado. O gestor vai avaliar o caso.',
+  fora_do_prazo: 'O prazo do print já tinha passado e este print não foi registrado. Se você já falou com o cliente, avise o gestor.',
   sem_pendente: 'Não encontrei nenhum print pendente para você agora.',
 };
 

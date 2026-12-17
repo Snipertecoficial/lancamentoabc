@@ -405,7 +405,7 @@
     },
     {
       "parameters": {
-        "jsCode": "{{lib:visao}}\n\n// A resposta da visão substituiu o item (o base64 já saiu): só path e a descrição validada seguem.\nconst path = $('Preparar visão').first().json.path;\nlet d = null;\ntry { d = JSON.parse($input.first().json.choices[0].message.content); } catch (e) { d = null; }\nif (!d || typeof d !== 'object' || Array.isArray(d)) return [{ json: { ok: false, motivo: 'falha' } }];\nreturn [{ json: { ok: true, path, descricao: validarVisao(d) } }];"
+        "jsCode": "{{lib:visao}}\n\n// A resposta da visão substituiu o item (o base64 já saiu): só path e a descrição validada seguem.\nconst path = $('Preparar visão').first().json.path;\nlet d = null;\ntry { d = JSON.parse($input.first().json.choices[0].message.content); } catch (e) { d = null; }\n// Visão fora do ar ou resposta ilegível: a imagem já está guardada, então registra sem descrição. O banco julga\n// 'duvidoso' e o print vai para a revisão do gestor; falha técnica nunca vira ocorrência contra o corretor.\nif (!d || typeof d !== 'object' || Array.isArray(d)) d = {};\nreturn [{ json: { ok: true, path, descricao: validarVisao(d) } }];"
       },
       "id": "bf16bc12-25df-4e34-8e91-302595f4e1af",
       "name": "Validar descrição",

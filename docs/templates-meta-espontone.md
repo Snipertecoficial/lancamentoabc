@@ -16,10 +16,10 @@ Textos para cadastrar na Meta (Gerenciador do WhatsApp, pela 360dialog). O fluxo
 - **Para:** corretor da vez. **Categoria:** utility. **Banco:** `convite_corretor` com `convite_id`, `interesse`, `origem`, `prazo_s`, `botoes` e, em redistribuição, `contato_anterior`.
 - **Corpo:**
 
-> Você tem um novo lead! Um cliente demonstrou interesse em um empreendimento da Espontone. Interesse: {{1}}. Origem: {{2}}. Você tem {{3}} para aceitar. Observação: {{4}}. Toque em um dos botões abaixo para responder.
+> Você tem um novo lead! Um cliente demonstrou interesse em um empreendimento da Espontone. Interesse: {{1}}. Origem: {{2}}. Prazo para resposta: {{3}}. Observação: {{4}}. Toque em um dos botões abaixo para responder.
 
 - **Variáveis e exemplos:** {{1}} interesse em uma frase (ex.: `Moradia, 2 dormitórios, região: ABC`, `Investimento`, ou `Interesse ainda não informado`); {{2}} origem (ex.: `formulário do site`; também `WhatsApp`, `anúncio da Meta`, `anúncio do Google`); {{3}} prazo sempre em segundos (ex.: `30 segundos`); {{4}} observação: `primeiro contato`, ou, quando o banco informa `contato_anterior`, `este cliente pode já ter sido contatado por outro corretor; confira antes de abordar` (o nome do outro corretor não vai no texto).
-- **Botões (resposta rápida):** `Aceitar lead` e `Recusar`, nessa ordem. O fluxo preenche o payload com `aceitar:<id do convite>` e `recusar:<id do convite>`; o fluxo 01 Entrada lê esse payload.
+- **Botões (resposta rápida):** `ACEITAR LEAD` e `RECUSAR`, nessa ordem (como no escopo). O fluxo preenche o payload com `aceitar:<id do convite>` e `recusar:<id do convite>`; o fluxo 01 Entrada lê esse payload.
 - **Por quê:** é o aviso operacional que abre a janela de aceite do corretor. Sem nome nem telefone do lead, nem nome do empreendimento, antes do aceite (LGPD e regra da distribuição).
 
 ## `alerta_gestor_v1`

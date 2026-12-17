@@ -124,9 +124,9 @@ test('textos fixos exatos', () => {
     'Este número é da assistente da Espontone. Para os seus leads, use os botões dos convites ou o painel.',
     'Por enquanto eu entendo texto, áudio e imagem. Pode me escrever?',
     'Tudo certo, o lead seguiu para o próximo corretor.',
-    'O prazo de 30 segundos passou e o lead seguiu para o próximo corretor.',
-    'Mande aqui, em até ',
-    ' segundos, o print do seu primeiro contato com o cliente.',
+    'O prazo para aceitar passou e o lead seguiu para o próximo corretor.',
+    'Ótimo! Agora entre em contato com o cliente.',
+    'envie aqui um print do WhatsApp',
   ]) assert.ok(t.includes(frase), frase);
 });
 
@@ -138,9 +138,13 @@ test('Code de convite: aceito traz entrega e prazo; nao_e_seu não responde', ()
     return new Function('$input', '$', codigo(n))({ all: () => [it] }, $);
   };
   const ok = rodar({ resultado: 'aceito', entrega: { nome: 'Ana', telefone_e164: '+5511900000', link_wa: 'https://wa.me/x', resumo: 'quer 3 dorms', prazo_comprovacao_s: 90 } });
-  assert.equal(ok.length, 1);
+  assert.equal(ok.length, 2, 'dados e, depois, o pedido de print');
   assert.match(ok[0].json.texto, /Ana/);
-  assert.match(ok[0].json.texto, /Mande aqui, em até 90 segundos, o print do seu primeiro contato com o cliente\./);
+  assert.match(ok[0].json.texto, /Resumo da conversa: quer 3 dorms/);
+  assert.match(ok[1].json.texto, /^Ótimo! Agora entre em contato com o cliente\./);
+  assert.match(ok[1].json.texto, /Prazo: 90 segundos\.$/);
+  assert.deepEqual(ok.map((x) => x.json.para), ['+5500000000', '+5500000000']);
+  assert.deepEqual(ok.map((x) => x.pairedItem.item), [0, 0]);
   assert.equal(rodar({ resultado: 'nao_e_seu' }).length, 0);
   assert.equal(rodar({ resultado: 'recusado' })[0].json.texto, 'Tudo certo, o lead seguiu para o próximo corretor.');
 });
@@ -165,7 +169,7 @@ test('convite: nome e resumo nulos não viram "null"', () => {
   const t = r[0].json.texto;
   assert.doesNotMatch(t, /null|undefined/);
   assert.match(t, /Nome: não informado/);
-  assert.doesNotMatch(t, /Resumo/);
+  assert.match(t, /Resumo da conversa: o cliente ainda não conversou com a assistente/);
 });
 
 test('Transcrever áudio: retry e continua em erro; texto padrão sem text', () => {
@@ -187,10 +191,22 @@ test('Switch tem saída de rota desconhecida ligada ao registro de erro', () => 
   assert.match(por(dest).parameters.options.queryReplacement, /rota_desconhecida/);
 });
 
-test('status vai para descartar antes de consultar o banco', () => {
+test('status: só a falha de entrega vai ao banco, antes de consultar remetente', () => {
   const ant = por('É aviso de status?');
   assert.equal(fluxo.connections['Separar mensagens'].main[0][0].node, ant.name);
-  assert.equal(fluxo.connections[ant.name].main[0][0].node, 'Descartar status e eventos');
+  assert.equal(fluxo.connections[ant.name].main[0][0].node, 'Só falhas de entrega');
+  assert.equal(fluxo.connections['Só falhas de entrega'].main[0][0].node, 'Registrar falha de entrega');
+  const reg = por('Registrar falha de entrega');
+  assert.match(reg.parameters.query, /atend_status_entrega\(\$1, \$2, \$3\)/);
+  assert.equal(reg.credentials.postgres.name, 'Espontone | Banco (n8n_atend)');
+  assert.equal(reg.onError, 'continueRegularOutput');
+  const r = rodarCodigo('Só falhas de entrega', [
+    { json: { tipo: 'status', status: 'delivered', wa_message_id: 'a' } },
+    { json: { tipo: 'status', status: 'failed', wa_message_id: 'b', erro: '131026 x' } },
+    { json: { tipo: 'status', status: 'failed' } },
+  ]);
+  assert.deepEqual(r.map((x) => [x.json.wa_message_id, x.json.erro]), [['b', '131026 x']]);
+  assert.deepEqual(r.map((x) => x.pairedItem.item), [1]);
   assert.equal(fluxo.connections[ant.name].main[1][0].node, 'Buscar remetente no banco');
 });
 
@@ -216,4 +232,8 @@ test('M2: falha ao buscar ou baixar o áudio não derruba o webhook; cai no text
   assert.equal(r[0].binary, undefined);
   // a transcrição que falha em seguida vira o texto padrão
   assert.equal(rodarCodigo('Texto da transcrição', [{ json: { error: 'x' } }])[0].json.texto, '[áudio não transcrito]');
+});
+
+test('Registrar entrada do lead manda o nome do perfil do WhatsApp', () => {
+  assert.match(por('Registrar entrada do lead').parameters.options.queryReplacement, /nome: \$json\.nome_perfil/);
 });

@@ -337,11 +337,13 @@
       "waitBetweenTries": 2000
     },
     {
-      "parameters": {},
+      "parameters": {
+        "jsCode": "// Avisos de entrega da 360dialog: só 'failed' interessa (a mensagem aceita pela API não chegou ao aparelho).\nconst saida = [];\n$input.all().forEach((it, i) => {\n  const s = it.json;\n  if (s.tipo === 'status' && s.status === 'failed' && s.wa_message_id) {\n    saida.push({ json: { wa_message_id: s.wa_message_id, erro: s.erro || null }, pairedItem: { item: i } });\n  }\n});\nreturn saida;"
+      },
       "id": "527a3ee7-bd23-4d3e-b9ee-be47b722fe88",
-      "name": "Descartar status e eventos",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "name": "Só falhas de entrega",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         1200,
         0
@@ -415,7 +417,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Resposta ao corretor só pelo resultado do banco (o dedupe do webhook repetido é dele).\nconst saida = [];\n$input.all().forEach((it, i) => {\n  const msg = $('Decidir rota').itemMatching(i).json;\n  const r = it.json.atend_responder_convite ?? {};\n  const e = r.entrega ?? null;\n  let texto = null;\n  if ((r.resultado === 'aceito' || r.resultado === 'ja_respondido') && e) {\n    texto = 'Lead aceito.\\nNome: ' + (e.nome || 'não informado') + '\\nTelefone: ' + e.telefone_e164 + '\\nLink: ' + e.link_wa\n      + (e.resumo ? '\\nResumo: ' + e.resumo : '')\n      + '\\n\\nMande aqui, em até ' + e.prazo_comprovacao_s + ' segundos, o print do seu primeiro contato com o cliente.';\n  } else if (r.resultado === 'recusado') {\n    texto = 'Tudo certo, o lead seguiu para o próximo corretor.';\n  } else if (r.resultado === 'expirou') {\n    texto = 'O prazo de 30 segundos passou e o lead seguiu para o próximo corretor.';\n  }\n  // nao_e_seu (ou resultado desconhecido): não responde nada\n  if (texto) saida.push({ json: { para: msg.telefone_e164, texto }, pairedItem: { item: i } });\n});\nreturn saida;"
+        "jsCode": "{{lib:entrega}}\n\n// Resposta ao corretor só pelo resultado do banco (o dedupe do webhook repetido é dele). No aceite saem duas mensagens.\nconst saida = [];\n$input.all().forEach((it, i) => {\n  const msg = $('Decidir rota').itemMatching(i).json;\n  for (const texto of mensagensResposta(it.json.atend_responder_convite)) {\n    saida.push({ json: { para: msg.telefone_e164, texto }, pairedItem: { item: i } });\n  }\n});\nreturn saida;"
       },
       "id": "57b942b7-b20d-44f8-a8ac-4b60e0ad4c71",
       "name": "Texto do convite para o corretor",
@@ -513,7 +515,7 @@
         "operation": "executeQuery",
         "query": "select public.atend_registrar_entrada($1::jsonb)",
         "options": {
-          "queryReplacement": "={{ [JSON.stringify({ env: 'production', telefone_e164: $json.telefone_e164, origem: 'whatsapp', codigo_site: $json.codigo_site, utm: $json.ctwa_clid ? { ctwa_clid: $json.ctwa_clid } : undefined })] }}"
+          "queryReplacement": "={{ [JSON.stringify({ env: 'production', telefone_e164: $json.telefone_e164, origem: 'whatsapp', nome: $json.nome_perfil, codigo_site: $json.codigo_site, utm: $json.ctwa_clid ? { ctwa_clid: $json.ctwa_clid } : undefined })] }}"
         }
       },
       "id": "8a3d20b1-a9c7-4f1c-ba87-43988eab0882",
@@ -952,6 +954,29 @@
         1120,
         560
       ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select public.atend_status_entrega($1, $2, $3)",
+        "options": {
+          "queryReplacement": "={{ [$json.wa_message_id, 'failed', $json.erro] }}"
+        }
+      },
+      "id": "f8f0b83e-3562-4464-9891-af8cd47e5830",
+      "name": "Registrar falha de entrega",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1420,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "postgres": {
+          "name": "Espontone | Banco (n8n_atend)"
+        }
+      }
     }
   ],
   "connections": {
@@ -981,7 +1006,7 @@
       "main": [
         [
           {
-            "node": "Descartar status e eventos",
+            "node": "Só falhas de entrega",
             "type": "main",
             "index": 0
           }
@@ -1032,7 +1057,7 @@
       "main": [
         [
           {
-            "node": "Descartar status e eventos",
+            "node": "Só falhas de entrega",
             "type": "main",
             "index": 0
           }
@@ -1323,6 +1348,17 @@
         [
           {
             "node": "Pedir distribuição ao banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Só falhas de entrega": {
+      "main": [
+        [
+          {
+            "node": "Registrar falha de entrega",
             "type": "main",
             "index": 0
           }

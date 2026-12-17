@@ -27,7 +27,7 @@ const TEXTOS = {
   valido: 'Print recebido e validado. Bom atendimento!',
   duvidoso: 'Print recebido. Ele vai para a revisão do gestor e o lead continua com você.',
   invalido: 'Não consegui ver a conversa com o cliente nesse print. Mande outro, mostrando o nome ou o número dele.',
-  fora_do_prazo: 'O prazo do print já tinha passado. O gestor vai avaliar o caso.',
+  fora_do_prazo: 'O prazo do print já tinha passado e este print não foi registrado. Se você já falou com o cliente, avise o gestor.',
   sem_pendente: 'Não encontrei nenhum print pendente para você agora.',
 };
 
@@ -351,8 +351,9 @@ test('falhas: um print que falha não afeta o seguinte; cada falha responde o te
     ['assinatura falhou', { assinatura: { error: { message: 'pg' } } }, 'falha'],
     ['upload falhou (retry esgotado)', { upload: { error: { message: '500' } } }, 'falha'],
     ['upload 415/413 sem path', { upload: { error: 'tipo' } }, 'falha'],
-    ['visão falhou', { visao: { error: { message: '429' } } }, 'falha'],
-    ['visão sem JSON', { visao: { choices: [{ message: { content: 'não é json' } }] } }, 'falha'],
+    // falha técnica da visão com a imagem já guardada: registra sem descrição (vira duvidoso, revisão do gestor)
+    ['visão falhou', { visao: { error: { message: '429' } }, ...{ registro: { atend_registrar_comprovacao: { resultado_auto: 'duvidoso', atendimento_id: 'd' } } } }, 'duvidoso'],
+    ['visão sem JSON', { visao: { choices: [{ message: { content: 'não é json' } }] }, ...{ registro: { atend_registrar_comprovacao: { resultado_auto: 'duvidoso', atendimento_id: 'd' } } } }, 'duvidoso'],
     ['banco falhou', { registro: { error: { message: 'pg' } } }, 'falha'],
     ['mime fora', { __mime: 'image/gif' }, 'formato'],
     ['sem comprovação aberta', { registro: { atend_registrar_comprovacao: { sem_comprovacao_aberta: true } } }, 'sem_pendente'],
@@ -370,6 +371,10 @@ test('falhas: um print que falha não afeta o seguinte; cada falha responde o te
     const ruim = await volta(print('+5500000000X', 'wX', __mime ?? 'image/jpeg'), { ...base(), ...resto }, runs);
     assert.equal(ruim.resposta.json.texto, TEXTOS[chave], rotulo);
     assert.equal(ruim.resposta.json.telefone_e164, '+5500000000X', rotulo);
+    if (rotulo.startsWith('visão')) {
+      assert.equal(ruim.pgArgs[1], '2026/12/ok.jpg', rotulo);
+      assert.ok(Object.values(JSON.parse(ruim.pgArgs[2])).every((v) => v === null), rotulo + ': descrição toda nula');
+    }
     // o print seguinte, normal, sai limpo
     const bom = await volta(print('+5500000000Y', 'wY'), base(), runs);
     assert.equal(bom.resposta.json.texto, TEXTOS.valido, `depois de: ${rotulo}`);
@@ -378,11 +383,11 @@ test('falhas: um print que falha não afeta o seguinte; cada falha responde o te
   }
 });
 
-test('falha antes do banco nunca chama o registro (o fluxo corta no IF)', async () => {
+test('falha antes de a imagem ser guardada nunca chama o registro (o fluxo corta no IF)', async () => {
   const runs = {};
   const r = await volta(print('+5500000000X', 'wX'), {
     dados: dadosOk, download: { json: {}, binary: bin(jpeg(100)) },
-    assinatura: { atend_assinar: { ts: '9', sig: 'a' } }, upload: { path: 'p' }, visao: { error: {} },
+    assinatura: { atend_assinar: { ts: '9', sig: 'a' } }, upload: { error: { message: '500' } }, visao: { error: {} },
     registro: { atend_registrar_comprovacao: { resultado_auto: 'valido' } },
   }, runs);
   assert.ok(!r.passos.includes('Registrar comprovação'));

@@ -43,8 +43,8 @@ begin
     out := out || extensions.is((select string_agg(p.proname, ',' order by p.proname) from pg_proc p
         where p.pronamespace = 'public'::regnamespace and p.proname like 'atend\_%'
           and has_function_privilege('n8n_atend', p.oid, 'execute')),
-      'atend_assinar,atend_atualizar_interesse,atend_aviso_ok,atend_buscar,atend_conhecimento_salvar,atend_contexto,atend_conversa_pegar,atend_conversa_soltar,atend_erro_n8n,atend_lacuna_registrar,atend_pedir_distribuicao,atend_registrar_comprovacao,atend_registrar_entrada,atend_registrar_mensagem,atend_remetente,atend_responder_convite,atend_saida_marcar,atend_saida_pegar',
-      'n8n_atend executa exatamente as 8 funcoes de entrada, as 5 da conversa/RAG, as 4 de apoio ao n8n e o soltar da conversa (nada herdado de PUBLIC)');
+      'atend_assinar,atend_atualizar_interesse,atend_aviso_ok,atend_buscar,atend_conhecimento_salvar,atend_contexto,atend_conversa_pegar,atend_conversa_soltar,atend_erro_n8n,atend_lacuna_registrar,atend_pedir_distribuicao,atend_registrar_comprovacao,atend_registrar_entrada,atend_registrar_mensagem,atend_remetente,atend_responder_convite,atend_saida_marcar,atend_saida_pegar,atend_status_entrega',
+      'n8n_atend executa exatamente as 8 funcoes de entrada, as 5 da conversa/RAG, as 4 de apoio ao n8n o soltar da conversa e o aviso de entrega da 360dialog (nada herdado de PUBLIC)');
     out := out || extensions.is(has_function_privilege('n8n_atend', 'public.atend_responder_convite(uuid,text,text,text)', 'execute'), true,
       'n8n_atend executa atend_responder_convite');
     out := out || extensions.is(has_function_privilege('n8n_atend', 'public.atend_saida_marcar(bigint,integer,boolean,text,text)', 'execute')
