@@ -237,3 +237,7 @@ test('M2: falha ao buscar ou baixar o áudio não derruba o webhook; cai no text
 test('Registrar entrada do lead manda o nome do perfil do WhatsApp', () => {
   assert.match(por('Registrar entrada do lead').parameters.options.queryReplacement, /nome: \$json\.nome_perfil/);
 });
+
+test('Enviar texto pela 360dialog manda um item por vez (dados do aceite chegam antes do pedido de print)', () => {
+  assert.deepEqual(por('Enviar texto pela 360dialog').parameters.options.batching, { batch: { batchSize: 1, batchInterval: 800 } });
+});

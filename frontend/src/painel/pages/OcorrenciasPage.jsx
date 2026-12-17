@@ -16,7 +16,7 @@ const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#
 const control = `h-11 rounded-lg border border-white/10 bg-[#061224] px-3 text-[16px] text-[#E8EEF5] [color-scheme:dark] md:h-9 md:text-[13px] ${focusRing}`;
 const POLL = { refetchInterval: 20_000, refetchIntervalInBackground: false };
 const LIMITE = 100;
-const COLUMNS = "id,atendimento_id,corretor_id,tipo,ocorrida_em,prazo_s,tempo_resposta_s,status,observacao,corretor:atend_corretores(nome),comprovacao_id,atend_atendimentos!inner(env)";
+const COLUMNS = "id,atendimento_id,corretor_id,tipo,ocorrida_em,prazo_s,tempo_resposta_s,status,observacao,corretor:atend_corretores(nome),comprovacao_id,comprovacao:atend_comprovacoes(recebida_em),atend_atendimentos!inner(env)";
 const ABERTAS = ["registrada", "pendente_revisao"];
 const INITIAL = { period: "30d", from: "", to: "", tipo: "", status: "abertas", corretor: "" };
 
@@ -36,7 +36,7 @@ function Linha({ o, onRevisar }) {
         <dt className="text-[#B8BEC5]">Tempo de resposta</dt>
         <dd className="text-[#F0F5FA]">{formatDuracao(o.tempo_resposta_s)}</dd>
         <dt className="text-[#B8BEC5]">Print</dt>
-        <dd className="text-[#F0F5FA]">{o.comprovacao_id ? "Com print" : "Sem print"}</dd>
+        <dd className="text-[#F0F5FA]">{o.comprovacao?.recebida_em ? "Com print" : "Sem print"}</dd>
       </dl>
       {o.observacao && <p className="mt-2 break-words text-[14px] text-[#F0F5FA]">{o.observacao}</p>}
       <div className="mt-3 flex flex-wrap items-start gap-2">

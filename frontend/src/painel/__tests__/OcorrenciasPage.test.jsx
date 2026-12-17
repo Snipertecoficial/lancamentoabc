@@ -126,6 +126,17 @@ async function type(el, value) {
 const sel = (label) => container.querySelector(`select[aria-label="${label}"]`);
 
 describe("lista e filtros", () => {
+  test("Com print só quando a imagem chegou (nao_confirmou com comprovação sem imagem é Sem print)", async () => {
+    R.table.atend_ocorrencias = { data: [
+      oco({ tipo: "nao_confirmou", comprovacao_id: "cc-1", comprovacao: { recebida_em: null } }),
+      oco({ id: O2, comprovacao_id: "cc-2", comprovacao: { recebida_em: "2026-12-10T14:01:00Z" } }),
+    ], count: 2, error: null };
+    await mount();
+    expect(lists()[0].calls.find((c) => c[0] === "select")[1]).toContain("comprovacao:atend_comprovacoes(recebida_em)");
+    expect(linha(O1).textContent).toContain("Sem print");
+    expect(linha(O2).textContent).toContain("Com print");
+  });
+
   test("consulta pelo env, pendentes por padrão e 30 dias por ocorrida_em", async () => {
     await mount();
     const q = lists()[0];

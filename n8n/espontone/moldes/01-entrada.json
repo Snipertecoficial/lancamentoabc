@@ -317,7 +317,14 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.corpo) }}",
-        "options": {}
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 800
+            }
+          }
+        }
       },
       "id": "c7dc8eda-b489-405c-b647-6a459222f844",
       "name": "Enviar texto pela 360dialog",
