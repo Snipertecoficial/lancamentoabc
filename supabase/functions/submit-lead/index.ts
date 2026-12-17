@@ -13,6 +13,9 @@ const forwardLead = (lead: CrmLead & { id: string }) => {
   const job = deliverOnce(lead, db, (l) => sendToRdMarketing(RD_PUBLIC_TOKEN, l)).catch(() => console.error("rd: falha ao marcar o lead"));
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(job);
 };
-const deps = { ...db, forwardLead, allowedOrigins: allowedOrigins(env), ipSalt: await ipSalt(env) };
+// Lead roulette (atend): off until go-live, when the secret ATEND_FORM_ATIVO=1 is set (otherwise leads would queue
+// opening messages that go out late, once the WhatsApp flows are switched on).
+const registrarAtendimento = env("ATEND_FORM_ATIVO") === "1" ? db.registrarEntradaAtend : undefined;
+const deps = { ...db, forwardLead, registrarAtendimento, allowedOrigins: allowedOrigins(env), ipSalt: await ipSalt(env) };
 
 Deno.serve((req) => handleSubmitLead(req, deps));

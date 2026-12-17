@@ -313,3 +313,47 @@ Deno.test("phone > 40 caracteres -> invalid_phone", async () => {
   assertEquals(res.status, 400);
   assertEquals(await json(res), { ok: false, error: "invalid_phone" });
 });
+
+Deno.test("lead de producao entra na roleta (atend, origem form) depois de gravado, com utm e gclid; staging nao entra", async () => {
+  const entradas: unknown[] = [];
+  const order: string[] = [];
+  const { deps, calls } = fakeDeps({
+    registrarAtendimento: (e) => { order.push(calls.order.join(",")); entradas.push(e); return Promise.resolve(); },
+  });
+  const res = await handleSubmitLead(
+    post(body({ env: "production", session: { gclid: "G1", utm_source: "google", utm_campaign: "C1", landing_url: "https://x/" } })),
+    deps,
+  );
+  assertEquals(res.status, 200);
+  assertEquals(entradas, [{
+    env: "production", telefone_e164: "+5511900000301", nome: "Maria Silva", email: "m@x.com",
+    utm: { utm_source: "google", utm_campaign: "C1" }, gclid: "G1",
+  }]);
+  assertEquals(order, ["count,visitor,session,events,lead"]); // só depois do lead gravado
+  await handleSubmitLead(post(body()), deps); // staging
+  assertEquals(entradas.length, 1);
+});
+
+Deno.test("lead sem utm nem gclid entra na roleta com utm vazio e gclid null", async () => {
+  const entradas: unknown[] = [];
+  const { deps } = fakeDeps({ registrarAtendimento: (e) => { entradas.push(e); return Promise.resolve(); } });
+  await handleSubmitLead(post(body({ env: "production", email: "" })), deps);
+  assertEquals(entradas, [{
+    env: "production", telefone_e164: "+5511900000301", nome: "Maria Silva", email: null, utm: {}, gclid: null,
+  }]);
+});
+
+Deno.test("falha ao entrar na roleta nao atrapalha o lead do visitante", async () => {
+  const { deps } = fakeDeps({ registrarAtendimento: () => Promise.reject(new Error("banco fora")) });
+  const res = await handleSubmitLead(post(body({ env: "production" })), deps);
+  assertEquals(res.status, 200);
+  assertEquals((await json(res)).ok, true);
+});
+
+Deno.test("bot e dado invalido nao entram na roleta", async () => {
+  const entradas: unknown[] = [];
+  const { deps } = fakeDeps({ registrarAtendimento: (e) => { entradas.push(e); return Promise.resolve(); } });
+  await handleSubmitLead(post(body({ env: "production", hp: "spam" })), deps);
+  await handleSubmitLead(post(body({ env: "production", phone: "123" })), deps);
+  assertEquals(entradas, []);
+});

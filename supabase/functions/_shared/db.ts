@@ -97,6 +97,14 @@ export function createDb(url: string, serviceRoleKey: string) {
       return data as string;
     },
 
+    /** Form lead enters the lead roulette (origem "form"); the database queues the opening template. */
+    async registrarEntradaAtend(entrada: {
+      env: string; telefone_e164: string; nome: string; email: string | null;
+      utm: Record<string, string>; gclid: string | null;
+    }): Promise<void> {
+      check((await sb.rpc("atend_registrar_entrada", { p: { ...entrada, origem: "form" } })).error);
+    },
+
     /** Envios `lead_submitted` na última hora com o mesmo ip_hash (rate limit). */
     async countRecentLeadSubmissions(ipHash: string): Promise<number> {
       const since = new Date(Date.now() - 3600_000).toISOString();

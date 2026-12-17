@@ -7,6 +7,15 @@ import { isBot } from "../_shared/bot.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import type { CrmLead } from "../_shared/rdcrm.ts";
 
+export type EntradaAtend = {
+  env: "production";
+  telefone_e164: string;
+  nome: string;
+  email: string | null;
+  utm: Record<string, string>;
+  gclid: string | null;
+};
+
 export type SubmitLeadDeps = {
   upsertSession(b: Batch, ipHash: string, isBot: boolean, userAgent: string | null): Promise<void>;
   upsertVisitor(b: Batch): Promise<void>;
@@ -24,6 +33,8 @@ export type SubmitLeadDeps = {
   countRecentLeadSubmissions(ipHash: string): Promise<number>;
   // Copy of each production lead for RD Station CRM; runs in the background (set only with a CRM token).
   forwardLead?(lead: CrmLead & { id: string }): void;
+  // Each production lead also enters the lead roulette (atend_registrar_entrada, origem "form"); set only when switched on.
+  registrarAtendimento?(entrada: EntradaAtend): Promise<void>;
   allowedOrigins: string[];
   ipSalt: string;
 };
@@ -124,6 +135,17 @@ export async function handleSubmitLead(req: Request, deps: SubmitLeadDeps): Prom
         deps.forwardLead({ id: leadId, name, phone_e164: phoneE164, email, intent, submitted_at: event.ts, session: batch.session });
       } catch {
         console.error("submit-lead: envio ao RD CRM falhou"); // the lead is saved; never block the visitor
+      }
+    }
+    if (env === "production" && deps.registrarAtendimento) {
+      const utm: Record<string, string> = {};
+      for (const [k, v] of Object.entries(batch.session)) if (k.startsWith("utm_") && v) utm[k] = v;
+      try {
+        await deps.registrarAtendimento({
+          env, telefone_e164: phoneE164, nome: name, email, utm, gclid: batch.session.gclid || null,
+        });
+      } catch {
+        console.error("submit-lead: entrada na roleta falhou"); // the lead is saved; never block the visitor
       }
     }
     return reply(200, { ok: true, lead_token: leadToken });

@@ -83,7 +83,15 @@ Teste só com números da equipe e, quando possível, primeiro pela Test URL ("L
 - **02 Conversa:** a IA responde em até 3 partes e nunca fala preço, inclusive valores só com números (por exemplo "450.000" ou "entrada de 20%"). O indicador "digitando" aparece no WhatsApp do lead antes de cada parte; se o corpo do pedido não for aceito pela 360dialog, o envio continua, só sem o indicador (ajustar o corpo do nó "Mostrar digitando").
 - **04 Saída, segundo lote:** deixe 5 ou mais linhas pendentes na fila e confira, numa única execução, que as 8 primeiras saem (o laço "Uma linha por vez" recebe o segundo lote). Se só 4 saírem e o resto ficar parado em `enviando`, o reset do laço não está valendo.
 
-## 10. Cuidados depois de ligar
+## 10. Formulário do site entrando na roleta
+O formulário do site já sabe entrar na roleta (origem "form": o banco cria o atendimento e enfileira o template `abertura_lead_form`), mas fica **desligado** até a virada. Se ligasse antes, cada lead de agora enfileiraria uma abertura que sairia dias depois, quando o 04 fosse ligado.
+1. O Claude publica a nova versão da Edge Function `submit-lead`, com o seu OK. Desligada, ela se comporta como hoje.
+2. Quando o 04 Saída estiver ligado e o template `abertura_lead_form_v1` aprovado, crie no Supabase (Edge Functions > Secrets) o segredo `ATEND_FORM_ATIVO` = `1`.
+3. Teste com um número da equipe pelo formulário do site: o lead aparece em Atendimentos no painel e a abertura chega no WhatsApp.
+Só leads de produção entram; staging não. Se a entrada falhar, o lead continua salvo e o visitante vê sucesso normalmente.
+
+## 11. Cuidados depois de ligar
+- **Template pausado pela Meta:** a 360dialog devolve id, mas a mensagem não sai. O 04 trata como falha (`template_pausado`), tenta 3 vezes e avisa os gestores. Confira a qualidade do template no Hub.
 - **Limite do número novo:** no começo, a Meta deixa falar com 250 pessoas por dia fora da janela de 24 h. Convites aos corretores e alertas aos gestores entram nessa conta.
 - **Execuções com erro guardam dados de lead** (exceto no 03). Depois de olhar um erro, apague a execução em Executions.
 - **Não ligue** nenhum fluxo antes de as credenciais estarem ligadas: ele falharia em todo disparo.

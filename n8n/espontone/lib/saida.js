@@ -122,6 +122,9 @@ function resultadoEnvio(montado, resposta) {
   if (m.erro) return { ...base, ok: false, erro: m.erro, wa_message_id: null };
   const msg = resposta && Array.isArray(resposta.messages) ? resposta.messages[0] : null;
   const id = msg && typeof msg.id === 'string' && msg.id !== '' ? msg.id : null;
+  // Template pausado pela Meta: a 360dialog devolve id, mas a mensagem não sai. held_for_quality_assessment pode sair
+  // depois, então conta como enviado (repetir duplicaria).
+  if (id && msg.message_status === 'paused') return { ...base, ok: false, erro: 'template_pausado', wa_message_id: null };
   if (id) return { ...base, ok: true, erro: null, wa_message_id: id };
   const http = resposta && resposta.error ? String(resposta.error.httpCode ?? resposta.error.statusCode ?? resposta.error.status ?? '') : '';
   return { ...base, ok: false, erro: /^\d{3}$/.test(http) ? `envio_falhou_http_${http}` : 'envio_falhou', wa_message_id: null };

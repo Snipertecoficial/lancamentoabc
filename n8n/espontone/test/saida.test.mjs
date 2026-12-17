@@ -175,6 +175,17 @@ test('resultadoEnvio: sem id (erro do HTTP) vira falha com erro curto e sem tele
   assert.equal(resultadoEnvio(montado, { error: { httpCode: 'abc <script>' } }).erro, 'envio_falhou');
 });
 
+test('resultadoEnvio: template pausado pela Meta (message_status paused) não saiu: vira falha mesmo com id', () => {
+  const r = resultadoEnvio(montado, { messages: [{ id: 'wamid.P', message_status: 'paused' }] });
+  assert.deepEqual(r, { id: 7, tentativas: 2, ok: false, erro: 'template_pausado', wa_message_id: null });
+});
+
+test('resultadoEnvio: accepted e held_for_quality_assessment contam como enviado (repetir duplicaria a mensagem)', () => {
+  assert.equal(resultadoEnvio(montado, { messages: [{ id: 'wamid.A', message_status: 'accepted' }] }).ok, true);
+  assert.deepEqual(resultadoEnvio(montado, { messages: [{ id: 'wamid.H', message_status: 'held_for_quality_assessment' }] }),
+    { id: 7, tentativas: 2, ok: true, erro: null, wa_message_id: 'wamid.H' });
+});
+
 test('resultadoEnvio: linha sem corpo (erro de montagem) falha com o erro da montagem, mesmo que a entrada traga messages', () => {
   const r = resultadoEnvio({ id: 8, tentativas: 1, erro: 'template_desconhecido' }, { messages: [{ id: 'wamid.X' }] });
   assert.deepEqual(r, { id: 8, tentativas: 1, ok: false, erro: 'template_desconhecido', wa_message_id: null });
