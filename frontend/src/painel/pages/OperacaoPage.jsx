@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../supabase";
 import { useEnv } from "../EnvContext";
 import { periodRange } from "../lib/period";
-import { OCORRENCIA_LABEL, STATUS_LABEL } from "../lib/atend";
+import { OCORRENCIA_LABEL, ORIGEM_LABEL, STATUS_LABEL } from "../lib/atend";
 import { formatShortDateTimeBR } from "../lib/format";
 import { Panel, LoadError } from "./parts";
 import PeriodPicker from "./PeriodPicker";
@@ -12,6 +12,7 @@ import { Resumo, numberFmt } from "./kpis";
 import ParaQueServe from "../ParaQueServe";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
+const control = `h-11 rounded-lg border border-white/10 bg-[#061224] px-3 text-[16px] text-[#E8EEF5] [color-scheme:dark] md:h-9 md:text-[13px] ${focusRing}`;
 const POLL = { refetchInterval: 20_000, refetchIntervalInBackground: false };
 const QUEUE_SIZE = 5;
 const detalhe = (id) => `/painel/operacao/atendimentos/${id}`;
@@ -56,12 +57,23 @@ async function fila(builder) {
 export default function OperacaoPage() {
   const { env } = useEnv();
   const [f, setF] = useState({ period: "hoje", from: "", to: "" });
+  const [corretor, setCorretor] = useState("");
+  const [origem, setOrigem] = useState("");
   const range = periodRange(f);
 
-  const resumo = useQuery({
-    queryKey: ["atend_resumo", env, range.fromIso, range.toIso],
+  const corretores = useQuery({
+    queryKey: ["atend_corretores_opcoes"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("atend_resumo", { p_env: env, p_de: range.fromIso, p_ate: range.toIso });
+      const { data, error } = await supabase.from("atend_corretores").select("id,nome").order("nome", { ascending: true });
+      if (error) throw error;
+      return data || [];
+    },
+  });
+
+  const resumo = useQuery({
+    queryKey: ["atend_resumo", env, range.fromIso, range.toIso, corretor, origem],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("atend_resumo", { p_env: env, p_de: range.fromIso, p_ate: range.toIso, p_corretor: corretor || null, p_origem: origem || null });
       if (error) throw error;
       return data || {};
     },
@@ -111,7 +123,17 @@ export default function OperacaoPage() {
     <div className="mx-auto w-full max-w-6xl space-y-5">
       <h1 className="font-display text-[26px] font-semibold text-white">Visão geral</h1>
       <ParaQueServe tela="operacao" className="-mt-3" />
-      <PeriodPicker value={f} onChange={setF} />
+      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
+        <PeriodPicker value={f} onChange={setF} />
+        <select aria-label="Corretor" value={corretor} onChange={(e) => setCorretor(e.target.value)} className={control}>
+          <option value="">Todos os corretores</option>
+          {(corretores.data || []).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+        <select aria-label="Origem" value={origem} onChange={(e) => setOrigem(e.target.value)} className={control}>
+          <option value="">Todas as origens</option>
+          {Object.entries(ORIGEM_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </div>
       <Panel label="Indicadores" title="Indicadores">
         <Resumo resumo={resumo} />
       </Panel>

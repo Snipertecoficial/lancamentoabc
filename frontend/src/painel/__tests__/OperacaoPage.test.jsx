@@ -108,7 +108,7 @@ afterEach(async () => {
 test("atend_resumo receives env and the period range", async () => {
   await mount();
   const r = periodRange({ period: "hoje" });
-  expect(mockRpcCalls).toEqual([{ name: "atend_resumo", args: { p_env: "production", p_de: r.fromIso, p_ate: r.toIso } }]);
+  expect(mockRpcCalls).toEqual([{ name: "atend_resumo", args: { p_env: "production", p_de: r.fromIso, p_ate: r.toIso, p_corretor: null, p_origem: null } }]);
 });
 
 test("KPIs show counts with their caption and times through formatDuracao", async () => {
@@ -117,7 +117,7 @@ test("KPIs show counts with their caption and times through formatDuracao", asyn
   expect(text).toContain("Recebidos");
   expect(text).toContain("Atendimentos que entraram no período.");
   expect(text).toContain("Sem comprovação");
-  expect(text).toContain("Aceitos cujo prazo do print do corretor atual venceu sem print.");
+  expect(text).toContain("Quem não confirmou o contato (inclui redistribuídos) ou cujo prazo do print venceu sem print.");
   expect(text).toContain("30 s");
   expect(text).toContain("2 min 05 s");
   expect(text).toContain("1 h 01 min");
@@ -189,7 +189,7 @@ test("changing the environment queries staging", async () => {
 test("every query polls every 20 s and not in the background", async () => {
   await mount();
   expect(mockQueryOptions.length).toBeGreaterThanOrEqual(5);
-  mockQueryOptions.forEach((o) => {
+  mockQueryOptions.filter((o) => o.queryKey[0] !== "atend_corretores_opcoes").forEach((o) => {
     expect(o.refetchInterval).toBe(20000);
     expect(o.refetchIntervalInBackground).toBe(false);
   });
@@ -215,5 +215,19 @@ test("choosing another period asks the rpc for that range", async () => {
   await act(async () => { radio.click(); });
   await flush();
   const r = periodRange({ period: "30d" });
-  expect(mockRpcCalls[mockRpcCalls.length - 1].args).toEqual({ p_env: "production", p_de: r.fromIso, p_ate: r.toIso });
+  expect(mockRpcCalls[mockRpcCalls.length - 1].args).toEqual({ p_env: "production", p_de: r.fromIso, p_ate: r.toIso, p_corretor: null, p_origem: null });
+});
+
+test("corretor and origem filters are passed to the rpc", async () => {
+  await mount();
+  const choose = async (label, value) => {
+    const el = container.querySelector(`select[aria-label="${label}"]`);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value);
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await flush();
+  };
+  await choose("Origem", "form");
+  expect(mockRpcCalls[mockRpcCalls.length - 1].args).toMatchObject({ p_corretor: null, p_origem: "form" });
 });

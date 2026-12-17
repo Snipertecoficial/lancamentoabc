@@ -11,7 +11,7 @@ export const CONTAGENS = [
   { key: "aceitos", label: "Aceitos", hint: "Um corretor aceitou o convite." },
   { key: "comprovados", label: "Comprovados", hint: "Primeiro contato comprovado por print." },
   { key: "sem_aceite", label: "Sem aceite", hint: "Leads distribuídos que nunca foram aceitos por um corretor." },
-  { key: "sem_comprovacao", label: "Sem comprovação", hint: "Aceitos cujo prazo do print do corretor atual venceu sem print." },
+  { key: "sem_comprovacao", label: "Sem comprovação", hint: "Quem não confirmou o contato (inclui redistribuídos) ou cujo prazo do print venceu sem print." },
   { key: "redistribuidos", label: "Redistribuídos", hint: "Convidaram mais de um corretor ou voltaram à roleta." },
 ];
 

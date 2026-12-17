@@ -18,8 +18,13 @@ const TABS = [
   { id: "andamento", label: "Em andamento", vazio: "Nenhum lead em andamento.", filtro: (r) => !!r.aceito_em && !HISTORICO.includes(r.status) },
   { id: "pendencias", label: "Pendências", vazio: "Nenhuma pendência.", filtro: (r) => !HISTORICO.includes(r.status) && (r.print_pendente || r.print_em_revisao) },
   { id: "historico", label: "Histórico", vazio: "Nenhum lead no histórico.", filtro: (r) => HISTORICO.includes(r.status) },
+  { id: "convites", label: "Convites recebidos", vazio: "Nenhum convite." },
   { id: "ocorrencias", label: "Minhas ocorrências", vazio: "Nenhuma ocorrência." },
 ];
+
+const ORIGEM_LABEL = { whatsapp: "WhatsApp", form: "Formulário", meta: "Meta", google: "Google" };
+// resultado do convite: null = ainda aguardando resposta; "expirou" = prazo vencido
+const convRotulo = (c) => ({ aceitou: "Aceito", recusou: "Recusado", expirou: "Prazo vencido" }[c.resultado] || "Aguardando");
 
 const OCORRENCIA_COLUMNS = "id,atendimento_id,corretor_id,tipo,ocorrida_em,prazo_s,tempo_resposta_s,status,observacao";
 
@@ -95,6 +100,33 @@ function LeadCard({ lead, onMarcar }) {
   );
 }
 
+function Convites() {
+  const q = useQuery({
+    queryKey: ["atend_meus_convites"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("atend_meus_convites");
+      if (error) throw error;
+      return data || [];
+    },
+  });
+  if (q.isPending) return <p className="px-4 py-8 text-[14px] text-[#B8BEC5]">Carregando…</p>;
+  if (q.isError) return <LoadError what="seus convites" onRetry={() => q.refetch()} />;
+  if (q.data.length === 0) return <Empty title="Nenhum convite.">Os convites que você receber aparecem aqui.</Empty>;
+  return (
+    <ul className="space-y-3 p-4">
+      {q.data.map((c) => (
+        <li key={c.convite_id} className="min-w-0 rounded-xl border border-white/[0.06] bg-[#0A1930]/60 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <p className="font-display text-[16px] font-semibold text-white">{convRotulo(c)}</p>
+            <span className="text-[13px] text-[#B8BEC5]">{formatShortDateTimeBR(c.enviado_em) || "—"}</span>
+          </div>
+          <p className="mt-1 text-[13px] text-[#B8BEC5]">{`Origem: ${ORIGEM_LABEL[c.origem] || c.origem || "—"}`}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Ocorrencias() {
   const q = useQuery({
     queryKey: ["atend_ocorrencias", "meus"],
@@ -156,6 +188,7 @@ export default function MeusLeadsPage() {
 
   let body;
   if (tab.id === "ocorrencias") body = <Ocorrencias />;
+  else if (tab.id === "convites") body = <Convites />;
   else if (list.isPending) body = <p className="px-4 py-8 text-[14px] text-[#B8BEC5]">Carregando…</p>;
   else if (list.isError) body = <LoadError what="seus leads" onRetry={() => list.refetch()} />;
   else {

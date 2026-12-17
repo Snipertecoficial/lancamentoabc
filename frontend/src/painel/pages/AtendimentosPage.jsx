@@ -13,12 +13,12 @@ import PeriodPicker from "./PeriodPicker";
 import ParaQueServe from "../ParaQueServe";
 
 const PAGE_SIZE = 50;
-const COLUMNS = "id,status,origem,entrada_em,aceito_em,comprovado_em,prioritario,corretor:atend_corretores!corretor_id(nome)";
+const COLUMNS = "id,status,origem,entrada_em,aceito_em,comprovado_em,prioritario,empreendimento,campanha,corretor:atend_corretores!corretor_id(nome)";
 const ORIGEM_LABEL = { whatsapp: "WhatsApp", form: "Formulário", meta: "Meta", google: "Google" };
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DB4E8]";
 const control = `h-11 rounded-lg border border-white/10 bg-[#061224] px-3 text-[16px] text-[#E8EEF5] [color-scheme:dark] md:h-9 md:text-[13px] ${focusRing}`;
 const numberFmt = new Intl.NumberFormat("pt-BR");
-const INITIAL = { period: "7d", from: "", to: "", status: "", corretor: "", origem: "", prioritarios: false, page: 0 };
+const INITIAL = { period: "7d", from: "", to: "", status: "", corretor: "", origem: "", empreendimento: "", prioritarios: false, page: 0 };
 
 const dt = (iso) => formatShortDateTimeBR(iso) || "—";
 const detalhe = (id) => `/painel/operacao/atendimentos/${id}`;
@@ -34,6 +34,7 @@ function Cartao({ r }) {
           <span className="block text-[13px] text-[#B8BEC5]">{dt(r.entrada_em)}</span>
           <span className="mt-1 block font-display text-[17px] font-semibold text-white">{STATUS_LABEL[r.status] || r.status}</span>
           <span className="mt-1 block break-words text-[13px] text-[#B8BEC5]">{`${ORIGEM_LABEL[r.origem] || r.origem} · ${corretor}`}</span>
+          <span className="mt-1 block break-words text-[13px] text-[#B8BEC5]">{`Empreendimento: ${r.empreendimento || "—"} · Campanha: ${r.campanha || "—"}`}</span>
           <span className="mt-1 block text-[13px] text-[#B8BEC5]">{`Aceito: ${dt(r.aceito_em)} · Comprovado: ${dt(r.comprovado_em)}`}</span>
         </Link>
       </li>
@@ -50,6 +51,8 @@ function Linha({ r }) {
         <td className="px-4 py-3 text-[13px] text-[#F0F5FA]">{STATUS_LABEL[r.status] || r.status}</td>
         <td className="px-4 py-3 text-[13px] text-[#B8BEC5]">{ORIGEM_LABEL[r.origem] || r.origem}</td>
         <td className="break-words px-4 py-3 text-[13px] text-[#B8BEC5]">{corretor}</td>
+        <td className="break-words px-4 py-3 text-[13px] text-[#B8BEC5]">{r.empreendimento || "—"}</td>
+        <td className="break-words px-4 py-3 text-[13px] text-[#B8BEC5]">{r.campanha || "—"}</td>
         <td className="px-4 py-3 text-[13px] tabular-nums text-[#B8BEC5]">{dt(r.aceito_em)}</td>
         <td className="px-4 py-3 text-[13px] tabular-nums text-[#B8BEC5]">{dt(r.comprovado_em)}</td>
       </tr>
@@ -81,13 +84,14 @@ export default function AtendimentosPage() {
   });
 
   const list = useQuery({
-    queryKey: ["atend_atendimentos_lista", env, range.fromIso, range.toIso, f.status, f.corretor, f.origem, f.prioritarios, f.page],
+    queryKey: ["atend_atendimentos_lista", env, range.fromIso, range.toIso, f.status, f.corretor, f.origem, f.empreendimento, f.prioritarios, f.page],
     queryFn: async () => {
       let q = supabase.from("atend_atendimentos").select(COLUMNS, { count: "exact" })
         .eq("env", env).gte("entrada_em", range.fromIso).lt("entrada_em", range.toIso);
       if (f.status) q = q.eq("status", f.status);
       if (f.corretor) q = q.eq("corretor_id", f.corretor);
       if (f.origem) q = q.eq("origem", f.origem);
+      if (f.empreendimento.trim()) q = q.ilike("empreendimento", `%${f.empreendimento.trim()}%`);
       if (f.prioritarios) q = q.eq("prioritario", true);
       const from = f.page * PAGE_SIZE;
       const { data, count, error } = await q
@@ -117,7 +121,7 @@ export default function AtendimentosPage() {
           <table className="w-full text-left">
             <thead>
               <tr className="text-[12px] uppercase tracking-wide text-[#8E8E8E]">
-                {["Entrada", "Status", "Origem", "Corretor", "Aceito em", "Comprovado em"].map((h) => <th key={h} scope="col" className="px-4 py-2 font-medium">{h}</th>)}
+                {["Entrada", "Status", "Origem", "Corretor", "Empreendimento", "Campanha", "Aceito em", "Comprovado em"].map((h) => <th key={h} scope="col" className="px-4 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody>{rows.map((r) => <Linha key={r.id} r={r} />)}</tbody>
@@ -145,6 +149,14 @@ export default function AtendimentosPage() {
           <option value="">Todas as origens</option>
           {Object.entries(ORIGEM_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        <input
+          type="search"
+          aria-label="Empreendimento"
+          placeholder="Empreendimento"
+          value={f.empreendimento}
+          onChange={(e) => setFilter("empreendimento", e.target.value)}
+          className={`${control} placeholder:text-[#8E8E8E]`}
+        />
         <label className="flex h-11 items-center gap-2 text-[14px] text-[#E8EEF5] md:h-9">
           <input type="checkbox" checked={f.prioritarios} onChange={(e) => setFilter("prioritarios", e.target.checked)} className={`h-5 w-5 accent-[#7DB4E8] md:h-4 md:w-4 ${focusRing}`} />
           Só prioritários

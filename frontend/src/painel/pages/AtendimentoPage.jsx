@@ -18,11 +18,16 @@ const control = `h-11 w-full rounded-lg border border-white/10 bg-[#061224] px-3
 const item = "min-w-0 rounded-xl border border-white/[0.06] bg-[#0A1930]/60 p-4";
 const muted = "text-[13px] text-[#B8BEC5]";
 
+// UTMs (coluna jsonb): só valores simples e preenchidos, na ordem em que vieram.
+const paresUtm = (utm) => (utm && typeof utm === "object" && !Array.isArray(utm)
+  ? Object.entries(utm).filter(([, v]) => v !== null && v !== "" && typeof v !== "object").map(([k, v]) => [k, String(v)])
+  : []);
+
 // Every query of the page shares this prefix, so one invalidation reloads the whole screen.
 const KEY = "atend_detalhe";
 const POLL = { refetchInterval: 20_000, refetchIntervalInBackground: false };
 
-const AT_COLUMNS = "id,status,origem,prioritario,corretor_id,resumo_ia,interesse,ciclo,entrada_em,distribuicao_iniciada_em,aceito_em,comprovado_em,cliente_respondeu_em,concluido_em,corretor:atend_corretores!corretor_id(nome)";
+const AT_COLUMNS = "id,status,origem,campanha,empreendimento,utm,prioritario,corretor_id,resumo_ia,interesse,ciclo,entrada_em,distribuicao_iniciada_em,aceito_em,comprovado_em,cliente_respondeu_em,concluido_em,corretor:atend_corretores!corretor_id(nome)";
 const COMP_COLUMNS = "id,corretor_id,pedida_em,vence_em,recebida_em,storage_path,arquivo_apagado_em,descricao_ia,resultado_auto,decisao,decidido_em,corretor:atend_corretores(nome)";
 const OCO_COLUMNS = "id,corretor_id,tipo,ocorrida_em,prazo_s,tempo_resposta_s,status,observacao,corretor:atend_corretores(nome)";
 
@@ -78,6 +83,7 @@ function Cabecalho({ at }) {
     ["Concluído", at.concluido_em],
   ];
   const pares = paresInteresse(at.interesse);
+  const utmPares = paresUtm(at.utm);
   return (
     <Panel label="Atendimento" title="Atendimento" aside={
       <span className="rounded-full bg-[#7DB4E8]/15 px-2.5 py-0.5 text-[12px] font-medium text-[#7DB4E8]">
@@ -88,6 +94,16 @@ function Cabecalho({ at }) {
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[14px]">
           <dt className="text-[#B8BEC5]">Origem</dt>
           <dd className="min-w-0 break-words text-[#F0F5FA]">{ORIGEM_LABEL[at.origem] || at.origem || "—"}</dd>
+          <dt className="text-[#B8BEC5]">Campanha</dt>
+          <dd className="min-w-0 break-words text-[#F0F5FA]">{at.campanha || "—"}</dd>
+          <dt className="text-[#B8BEC5]">Empreendimento</dt>
+          <dd className="min-w-0 break-words text-[#F0F5FA]">{at.empreendimento || "—"}</dd>
+          {utmPares.map(([k, v]) => (
+            <React.Fragment key={k}>
+              <dt className="text-[#B8BEC5]">{k}</dt>
+              <dd className="min-w-0 break-all text-[#F0F5FA]">{v}</dd>
+            </React.Fragment>
+          ))}
           <dt className="text-[#B8BEC5]">Corretor</dt>
           <dd className="min-w-0 break-words text-[#F0F5FA]">{nomeDe(at)}</dd>
           {at.prioritario && (

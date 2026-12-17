@@ -132,7 +132,7 @@ describe("lista e filtros", () => {
     const r = periodRange({ period: "30d" });
     expect(q.calls.find((c) => c[0] === "select")[1]).toContain("atend_atendimentos!inner(env)");
     expect(has(q, "eq", "atend_atendimentos.env", "production")).toBe(true);
-    expect(has(q, "eq", "status", "pendente_revisao")).toBe(true);
+    expect(has(q, "in", "status", ["registrada", "pendente_revisao"])).toBe(true);
     expect(has(q, "gte", "ocorrida_em", r.fromIso)).toBe(true);
     expect(has(q, "lt", "ocorrida_em", r.toIso)).toBe(true);
     expect(has(q, "order", "ocorrida_em", { ascending: false })).toBe(true);
@@ -168,7 +168,7 @@ describe("lista e filtros", () => {
     await type(sel("Status"), "confirmada");
     expect(has(lastList(), "eq", "status", "confirmada")).toBe(true);
     await type(sel("Status"), "");
-    expect(lastList().calls.some((c) => c[0] === "eq" && c[1] === "status")).toBe(false);
+    expect(lastList().calls.some((c) => (c[0] === "eq" || c[0] === "in") && c[1] === "status")).toBe(false);
   });
 
   test("a lista de corretores do filtro vem de atend_corretores", async () => {

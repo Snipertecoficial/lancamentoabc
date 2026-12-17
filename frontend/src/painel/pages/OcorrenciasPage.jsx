@@ -16,9 +16,9 @@ const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#
 const control = `h-11 rounded-lg border border-white/10 bg-[#061224] px-3 text-[16px] text-[#E8EEF5] [color-scheme:dark] md:h-9 md:text-[13px] ${focusRing}`;
 const POLL = { refetchInterval: 20_000, refetchIntervalInBackground: false };
 const LIMITE = 100;
-const COLUMNS = "id,atendimento_id,corretor_id,tipo,ocorrida_em,prazo_s,tempo_resposta_s,status,observacao,corretor:atend_corretores(nome),atend_atendimentos!inner(env)";
+const COLUMNS = "id,atendimento_id,corretor_id,tipo,ocorrida_em,prazo_s,tempo_resposta_s,status,observacao,corretor:atend_corretores(nome),comprovacao_id,atend_atendimentos!inner(env)";
 const ABERTAS = ["registrada", "pendente_revisao"];
-const INITIAL = { period: "30d", from: "", to: "", tipo: "", status: "pendente_revisao", corretor: "" };
+const INITIAL = { period: "30d", from: "", to: "", tipo: "", status: "abertas", corretor: "" };
 
 const dt = (iso) => formatShortDateTimeBR(iso) || "—";
 
@@ -35,6 +35,8 @@ function Linha({ o, onRevisar }) {
         <dd className="text-[#F0F5FA]">{formatDuracao(o.prazo_s)}</dd>
         <dt className="text-[#B8BEC5]">Tempo de resposta</dt>
         <dd className="text-[#F0F5FA]">{formatDuracao(o.tempo_resposta_s)}</dd>
+        <dt className="text-[#B8BEC5]">Print</dt>
+        <dd className="text-[#F0F5FA]">{o.comprovacao_id ? "Com print" : "Sem print"}</dd>
       </dl>
       {o.observacao && <p className="mt-2 break-words text-[14px] text-[#F0F5FA]">{o.observacao}</p>}
       <div className="mt-3 flex flex-wrap items-start gap-2">
@@ -86,7 +88,8 @@ export default function OcorrenciasPage() {
       let q = supabase.from("atend_ocorrencias").select(COLUMNS, { count: "exact" })
         .eq("atend_atendimentos.env", env).gte("ocorrida_em", range.fromIso).lt("ocorrida_em", range.toIso);
       if (f.tipo) q = q.eq("tipo", f.tipo);
-      if (f.status) q = q.eq("status", f.status);
+      if (f.status === "abertas") q = q.in("status", ABERTAS);
+      else if (f.status) q = q.eq("status", f.status);
       if (f.corretor) q = q.eq("corretor_id", f.corretor);
       const { data, count, error } = await q
         .order("ocorrida_em", { ascending: false })
@@ -140,6 +143,7 @@ export default function OcorrenciasPage() {
           {Object.entries(OCORRENCIA_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <select aria-label="Status" value={f.status} onChange={setFilter("status")} className={control}>
+          <option value="abertas">Abertas</option>
           <option value="">Todos os status</option>
           {Object.entries(OCORRENCIA_STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
